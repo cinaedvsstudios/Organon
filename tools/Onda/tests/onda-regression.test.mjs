@@ -86,7 +86,8 @@ test('Navigation-only checkpoints skip costly saves, retain UI keys', () => {
         'screen-change-before:tab-library', 'screen-change-after:tab-library',
         'mobile-library-view:results', 'mobile-library-view:help',
         'library-drawer-open', 'library-drawer-close', 'library-drawer-closed',
-        'library-drawer-resize', 'library-drawer-corner-resize'
+        'library-drawer-resize', 'library-drawer-corner-resize',
+        'pagehide', 'beforeunload', 'visibility-hidden'
     ];
     for (const reason of navigate) {
         visualSync = visualSave = librarySave = 0;
@@ -103,7 +104,6 @@ test('Navigation-only checkpoints skip costly saves, retain UI keys', () => {
         'settings-json-import', 'mobile-icon-settings-save',
         'settings-export', 'settings-playlists-backup-export',
         'settings-popup-close', 'modal-close:tags',
-        'pagehide', 'beforeunload', 'visibility-hidden',
         'export-everything', 'checkpoint'
     ];
     for (const reason of meaningful) {
@@ -264,6 +264,8 @@ test('Media Session directs system controls to temporary playback, not saved que
         streamAudio: savedAudio,
         activeAudio: savedAudio,
         currentFile: { name: 'saved' },
+        committedSourceGeneration: 1,
+        committedPlaybackMetadata: { id: 'saved', title: 'Saved Audio' },
         virtualLibrary: { saved: { id: 'saved', title: 'Saved Audio' } },
         getCurrentPlaybackPlaylistName: () => '',
         getTrackArtwork: () => '',
