@@ -3618,7 +3618,7 @@
                 if (result?.status === 'ready' || result?.status === 'blocked' || result?.status === 'stale') return;
                 if (isShuffle) shuffleQueue = shuffleQueue.filter(i => i !== index);
             }
-            if (audioObject === activeAudio) stopAtPlaylistEnd(audioObject);
+            if (audioObject === activeAudio && audioObject.ended !== false) stopAtPlaylistEnd(audioObject);
         }
 
         function handleTrackEnded(audioObject) {
@@ -3671,7 +3671,7 @@
                     engineState: audioCtx?.state || null, active: audio === activeAudio,
                     mediaSessionState: navigator.mediaSession?.playbackState || null,
                     wakeLock: Boolean(screenWakeLock && !screenWakeLock.released),
-                    sourceType: audio === localAudio ? 'local' : audio === streamAudio ? 'stream' : 'other',
+                    sourceType: audio === localAudio ? 'local' : audio === streamAudio ? 'stream' : audio === window.OndaMidi?.audio ? 'midi' : 'preview',
                     muted: audio?.muted, volume: audio?.volume, intendedPlaying: playbackIntent, observedPlaying: isPlaying, sourceGeneration: committedSourceGeneration, build: '3.56',
                     paused: audio?.paused, time: audio?.currentTime,
                     ready: audio?.readyState, network: audio?.networkState,
@@ -3688,7 +3688,7 @@
         }
         document.addEventListener('visibilitychange', () => tracePlayback('visibilitychange'));
         window.addEventListener('pageshow', () => tracePlayback('pageshow'));
-        navigator.serviceWorker?.addEventListener('controllerchange', () => tracePlayback('controllerchange'));
+        navigator.serviceWorker?.addEventListener('controllerchange', () => { tracePlayback('controllerchange'); refreshPlaybackEngineSetting(); });
         document.addEventListener('freeze', () => tracePlayback('freeze'));
         document.addEventListener('resume', () => tracePlayback('resume'));
         window.addEventListener('pagehide', () => tracePlayback('pagehide'));
@@ -4783,7 +4783,7 @@
                 const playbackStarted = requestedAudio.play();
                 await Promise.all([engineReady, playbackStarted]);
                 window.OndaMediaSession?.refresh?.();
-                if (requestedAudio !== activeAudio || requestId !== trackLoadRequestId || requestedAudio.paused) return;
+                if (requestedAudio !== activeAudio || requestId !== trackLoadRequestId || requestedAudio.paused) return false;
                 isPlaying = true;
                 btnPlay.textContent = '🧿';
                 btnPlay.classList.add('active-state');
@@ -4793,7 +4793,8 @@
                 syncScreenWakeLock();
                 return true;
             } catch (err) {
-                if (requestedAudio !== activeAudio || requestId !== trackLoadRequestId || err?.name === 'AbortError') return;
+                if (requestedAudio !== activeAudio || requestId !== trackLoadRequestId) return false;
+                if (err?.name === 'AbortError') { tracePlayback('play-rejected:AbortError', requestedAudio); return false; }
                 isPlaying = false;
                 btnPlay.textContent = '🧿';
                 btnPlay.classList.remove('active-state');
@@ -4809,6 +4810,7 @@
 
         function pauseAudio() {
             playbackIntent = false;
+            if (trackLoadRequestId !== committedSourceGeneration) { ++trackLoadRequestId; nextPrefetch = null; }
             checkpointPlaybackPosition(true);
             tracePlayback('app-pause');
             activeAudio.pause();
@@ -7414,6 +7416,22 @@
             const select=document.getElementById('onda-background-mode'),status=document.getElementById('onda-background-mode-status');
             if(select)select.value=readPlaybackEnginePreference();
             if(status)status.textContent=(nativeLocalPlayback?'Active: native audio.':'Active: full visualiser engine.')+(readPlaybackEnginePreference()!==initialPlaybackEngine?' Reopen Onda to apply.':'');
+            const build=document.getElementById('onda-playback-build-status');
+            if (build) {
+                build.textContent = 'Page '+ONDA_VERSION+' · '+(navigator.serviceWorker?.controller?'worker controlled':'no controlling worker');
+                navigator.serviceWorker?.getRegistration?.().then(async reg => {
+                    if (!reg) return;
+                    const worker = navigator.serviceWorker.controller;
+                    let workerBuild = 'unreported';
+                    if (worker && typeof MessageChannel === 'function') workerBuild = await new Promise(resolve => {
+                        const channel = new MessageChannel();
+                        const timer = setTimeout(()=>{channel.port1.close();resolve('unreported');},800);
+                        channel.port1.onmessage = event => {clearTimeout(timer);channel.port1.close();resolve(event.data?.build || 'unreported');};
+                        worker.postMessage({type:'ONDA_BUILD_STATUS'},[channel.port2]);
+                    });
+                    build.textContent = 'Page '+ONDA_VERSION+' · worker '+workerBuild+' · '+(reg.waiting?'update waiting':reg.installing?'update installing':'no pending update');
+                }).catch(()=>{});
+            }
         }
         function setSettingsTab(tab = 'audio') {
             const tabs = Array.from(document.querySelectorAll('.settings-tab-btn[data-settings-tab]'));
