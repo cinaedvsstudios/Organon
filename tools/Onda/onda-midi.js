@@ -446,11 +446,15 @@
         state.timelineFrame = requestAnimationFrame(animateTimeline);
     }
 
-    async function load(blob, meta = {}) {
+    async function prepare(blob) {
         if (!blob || typeof blob.arrayBuffer !== 'function') throw new Error('No MIDI file data is available.');
-        stopForTrackChange();
         const parsed = parseMidi(await blob.arrayBuffer());
         if (!parsed.notes.length) throw new Error('This MIDI file contains no playable notes.');
+        return parsed;
+    }
+
+    function commitPrepared(parsed, meta = {}) {
+        stopForTrackChange();
         state.song = parsed;
         state.position = 0;
         state.rate = clampNumber(typeof speedSlider !== 'undefined' ? speedSlider.value : 1, 0.25, 4, 1);
@@ -468,6 +472,8 @@
         meta.sourceType = 'midi';
         return parsed;
     }
+
+    async function load(blob, meta = {}) { return commitPrepared(await prepare(blob), meta); }
 
     async function play() {
         if (!state.song) return;
@@ -551,6 +557,8 @@
         isMidiFile,
         isMidiTrack: isMidiFile,
         load,
+        prepare,
+        commitPrepared,
         parseMidi,
         stopForTrackChange,
         getSongInfo() {
