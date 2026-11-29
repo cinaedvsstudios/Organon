@@ -38,6 +38,7 @@
         let currentTrackIndex = -1;
         let currentFile = null;
         let trackLoadRequestId = 0;
+        let nextPrefetch = null;
         let isSeeking = false;
         let playButtonHoldTimeout;
         let isHoldingPlay = false;
@@ -214,9 +215,11 @@
         const LAST_POSITION_KEY = 'ondaLastPositionV1';
         const PLAYBACK_QUEUE_KEY = 'ondaPlaybackQueueV1';
         function checkpointPlaybackQueue() {
-            try { localStorage.setItem(PLAYBACK_QUEUE_KEY, JSON.stringify({
+            try {
+                if (nextPrefetch && nextPrefetch.signature !== getPlaylistSignature()) nextPrefetch = null;
+                localStorage.setItem(PLAYBACK_QUEUE_KEY, JSON.stringify({
                 version: 1, ids: playlistTracks.map(getTrackId).filter(Boolean),
-                playlist: currentPlaybackPlaylistName || null,
+                playlist: currentFile ? getCurrentPlaybackPlaylistName() || null : currentPlaybackPlaylistName || null,
                 trackId: currentFile?.name || null,
                 upcomingIds: isShuffle && shuffleSignature === getPlaylistSignature()
                     ? shuffleQueue.map(i => getTrackId(playlistTracks[i])).filter(Boolean) : null
@@ -242,8 +245,8 @@
         let committedPlaybackMetadata = null;
         let lastPositionCheckpoint = 0;
         function checkpointPlaybackPosition(force = false) {
-            if (!currentFile?.name || activeAudio === streamAudio || pendingResumePosition || !Number.isFinite(activeAudio.currentTime)) return;
-            if (!force && Date.now() - lastPositionCheckpoint < 5000) return;
+            if (!currentFile?.name || !virtualLibrary[currentFile.name] || activeAudio === streamAudio || pendingResumePosition || activeAudio.ended || !Number.isFinite(activeAudio.currentTime)) return;
+            if (!force && Date.now() - lastPositionCheckpoint < 10000) return;
             lastPositionCheckpoint = Date.now();
             try { localStorage.setItem(LAST_POSITION_KEY, JSON.stringify({id: currentFile.name, time: activeAudio.currentTime})); } catch (_) {}
         }
@@ -3578,7 +3581,6 @@
             try { localStorage.removeItem(LAST_POSITION_KEY); } catch (_) {}
         }
 
-        let nextPrefetch = null;
         function peekNextTrackIndex() {
             if (isRepeatOne) return currentTrackIndex;
             if (isShuffle) {
@@ -3693,7 +3695,7 @@
         document.addEventListener('freeze', () => tracePlayback('freeze'));
         document.addEventListener('resume', () => tracePlayback('resume'));
         window.addEventListener('pagehide', () => tracePlayback('pagehide'));
-        localAudio.addEventListener('timeupdate', () => checkpointPlaybackPosition());
+        localAudio.addEventListener('timeupdate', () => { if (activeAudio === localAudio) { checkpointPlaybackPosition(); if (localAudio.duration - localAudio.currentTime <= 20) prefetchNextLocalTrack(); } });
         attachAudioEvents(localAudio);
         attachAudioEvents(streamAudio);
 
@@ -4317,6 +4319,8 @@
 
         function clearActiveQueue(keepCurrent) {
             const retained=keepCurrent && currentFile && virtualLibrary[currentFile.name] ? currentFile : null;
+            ++trackLoadRequestId;
+            nextPrefetch = null;
             const oldCount=playlistTracks.length;
             if(!retained){
                 // Cancel a pending asynchronous track load as well as current playback.
@@ -5964,8 +5968,17 @@
             const rawUrl = (urlInputBox?.value || '').trim();
             if (!rawUrl) { showToast('Paste a direct audio URL first.'); return; }
             const streamUrl = convertDriveLinkToStream(rawUrl);
-            tracePlayback('app-stream-preview'); activeAudio = streamAudio; streamAudio.pause(); streamAudio.src = streamUrl;
+            ++trackLoadRequestId;
+            nextPrefetch = null;
+            if (activeAudio !== streamAudio) { tracePlayback('app-stream-preview-handoff',activeAudio); activeAudio.pause(); }
+            if (activeAudio === window.OndaMidi?.audio) { tracePlayback('app-midi-stop',activeAudio); window.OndaMidi.stopForTrackChange(); }
+            activeAudio = streamAudio;
+            committedSourceGeneration = trackLoadRequestId;
+            streamAudio.src = streamUrl;
+            tracePlayback('app-stream-preview',streamAudio);
             currentFile = { name: '__preview_stream__', fileName: normaliseStreamingReferenceTitle(rawUrl, 'Direct URL Preview'), sourceType: 'stream', streamUrl };
+            committedPlaybackMetadata = { id:currentFile.name, fileName:currentFile.fileName, sourceType:'stream' };
+            currentTrackIndex = -1;
             updateMetadataUI(); startVisualizer(); playAudio(); showToast('Previewing direct URL. Use Add to Library to save it.');
         }
         function embedSoundCloudUrl() { const url = (document.getElementById('soundcloud-url-box')?.value || '').trim(); if (!url) { showToast('Paste a SoundCloud URL first.'); return; } setYouTubeFrame(`https://w.soundcloud.com/player/?url=${encodeURIComponent(url)}&auto_play=true&show_teaser=false`); }
