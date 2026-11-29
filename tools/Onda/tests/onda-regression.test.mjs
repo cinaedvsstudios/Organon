@@ -428,6 +428,8 @@ test('Offline app shell precaches exact current UI assets, excludes music and cl
         .map(match => match[1])
         .filter(path => /^(?:\.\/)?(?:css\/|js\/|icons\/|manifest\.webmanifest|onda-midi\.js)/.test(path))
         .map(path => path.startsWith('./') ? path : './' + path);
+    const manifest = JSON.parse(readFileSync(new URL('../manifest.webmanifest', import.meta.url), 'utf8'));
+    for (const icon of manifest.icons || []) assert.ok(files.includes('./' + icon.src), 'manifest icon must be in versioned shell');
     for (const path of linked) {
         assert.ok(files.includes(path), 'offline shell misses linked asset ' + path);
     }
