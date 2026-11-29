@@ -128,3 +128,7 @@ self.addEventListener('fetch', event => {
         return cached || fetch(request);
     })());
 });
+
+self.addEventListener('message', event => {
+    if (event.data?.type === 'ONDA_BUILD_STATUS' && event.ports?.[0]) event.ports[0].postMessage({build:'v3.56'});
+});
