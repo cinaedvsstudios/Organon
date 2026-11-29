@@ -92,3 +92,79 @@ Attempted to open public GitHub Pages Onda URL; web retrieval returned an intern
 - [ ] Retrieve exact community permalinks and Brave fix patch if needed for deeper attribution.
 - [ ] Implement diagnostic fixture and run controlled reproduction; root cause remains open.
 No production playback changes made. External reports strengthen the continuity/audio-focus hypothesis but do not establish that Onda's mid-track failure is caused by track transitions or Android foreground service loss.
+
+## File-by-file implementation specification — 29 November, third source pass
+Baseline v3.55; line numbers will shift after edits. Use function names as anchors. These are proposed changes, not applied patches. Separate confirmed fixes from experimental P0 changes.
+
+### A. app-core.js — confirmed persistence and startup fixes
+**81–85, 3454–3472, 6270–6274:** introduce readPlaybackModes()/persistPlaybackModes(). Example:
+```js
+const PLAYBACK_MODES_KEY = 'ondaPlaybackModesV1';
+function readPlaybackModes() {
+  try {
+    const p = JSON.parse(localStorage.getItem(PLAYBACK_MODES_KEY) || '{}');
+    return {shuffle: p?.shuffle === true,
+      repeat: ['off','one','all'].includes(p?.repeat) ? p.repeat : 'off'};
+  } catch (_) { return {shuffle:false, repeat:'off'}; }
+}
+const savedModes = readPlaybackModes();
+let isRepeatOne = savedModes.repeat === 'one';
+let isRepeatAll = savedModes.repeat === 'all';
+let isShuffle = savedModes.shuffle;
+function persistPlaybackModes() {
+  try { localStorage.setItem(PLAYBACK_MODES_KEY, JSON.stringify({
+    shuffle:isShuffle, repeat:isRepeatOne?'one':isRepeatAll?'all':'off'
+  })); } catch (_) { /* playback must still work */ }
+}
+```
+Call persistPlaybackModes after mutations in both setters, before rendering. Do not call toggle setter during restore. Rebuild queue after hydration. Test malformed/null storage and mutual exclusion.
+
+**3254–3296, 4578–4594, 4640–4655:** existing persistentLibraryReady promise is the correct readiness barrier. Primary Play currently ignores restoreLastPlayedTrack false. Make startup preparation await this promise, then resolve cached playable session candidate without autoplay. Keep Play enabled when prepared; while loading show status and coalesce repeated taps. On explicit Play use prepared source synchronously where possible. If no source, resolve bounded candidate list from restored queue then library, respect shuffle and offline availability; if none show actionable toast. Do not claim asynchronous play always retains gesture activation. Return structured outcome (ready/missing/blocked/empty) instead of silent boolean. Route Media Session play through same transport where applicable.
+**1137–1154, 3927–3932, 3934–4042:** addTrackToQueueFromLibrary and switchTrack currently do not return/await loadTrack; introduce return promises and explicit options {autoplay:true, position:0}, preserving defaults for existing callers. Startup uses autoplay:false, seek after loadedmetadata, then user Play. Avoid unhandled promise rejections at existing event call sites. Do not append duplicate queue entries.
+**3516–3534, 4631–4638, 4578–4587, 7588–7606:** save lightweight session position on seek/pause/track change and throttled timeupdate (e.g. 10 seconds), hide/pagehide. Save queue IDs and playlist identity on queue changes, not every tick. Use existing active library queue persistence where compatible, not conflicting duplicate authorities. Clear stale playlist key when no playlist. Restore only valid IDs; position clamp and reset on ended. Explicit queue clear 4194–4223 cancels pending loads and removes last-played keys; also clear session/preload state, or retain only current track when requested. A later explicit Play may select a new library track but must not resurrect cleared queue.
+**2965–2998:** reuse cache-first hydrateLocalAudioBlob; already falls back to authorized handles silently. Do not prompt or delete audio on background restore. Missing blob branch 4021–4028 should return failure to startup candidate resolver; distinguish absent from transient read failure before changing relink flags.
+
+### B. app-core.js — source handoff, experimental P0
+**3934–3943:** current implementation sets currentFile, revokes old blob URL, removes src, stops MIDI and pauses both audio elements BEFORE resolving target. **4010–4042:** awaits blob hydration only after teardown; second revoke check at 4030; then starts playback. This creates a real avoidable gap, not proven mid-track cause.
+Refactor into prepareTrack(file, generation) and commitPreparedTrack(prepared, options). Prepare resolves metadata and source/blob without modifying activeAudio/currentFile or pausing old source. Check generation after every await; only commit if still latest. Commit updates currentFile/index/source generation together, pauses only outgoing element if different, assigns new source once, calls play promptly if requested, revokes old object URL after detachment and no other owner. Keep MIDI/stream-specific paths and error handling. On preparation failure keep old playback intact where possible; report missing target and allow bounded skip on automatic advance. Avoid setting currentTrackIndex before successful commit (3929); use pending index separately. Preserve manual stop, clear queue and Quick Play mutual exclusion.
+**3486–3512, 3409–3427:** implement non-consuming peekNextTrackIndex consistent with repeat-one, shuffle queue, repeat-all and normal order; pre-resolve one next local blob before end (e.g. when remaining time <= 20s, or after current playing for short tracks). Do not consume shuffle index until actual transition; invalidate on queue/repeat/shuffle change, skip, clear or new source. Reuse prepared blob at ended; no forced early playback or overlapping audio. Repeat-one restarts current element without reload. If native same-element transition still fails on physical Android, test second-element preload as isolated variant, not default.
+**3515–3561, 4597–4628:** existing active-element guards are useful; add generation-aware instrumentation for playing, waiting, stalled, suspend, error, emptied, pause, ended. Track play intent separately from observed isPlaying, but never override explicit user pause or auto-resume after competing audio focus without user intent. Record play rejection name and source generation. Add reason labels to app pause call sites (loadTrack, pauseAudio, clear queue, stream preview 5779, Quick Play bridge 7555 onward). Do not treat browser pause event as proof app called pause.
+
+### C. app-core.js — visibility and storage, experimental P0
+**298–322, 3030–3069, 7588–7606:** hide currently invokes full visualizer/library checkpoint then flush, which serializes/writes again and may duplicate scheduled IDB mirror. Introduce lightweight playback/UI checkpoint path and explicit library dirty revision. Mark dirty at actual mutation, persist normal edits immediately as existing durability contract requires; on hide flush only outstanding latest revision, coalesce timer and IDB write, guard stale completion. Do not write empty catalogue while restore pending. Keep pagehide/beforeunload safety; do not rely on asynchronous completion after process termination. Measure serialization duration and payload size before/after. Do not remove library durability to fix audio.
+**6426–6437:** stopVisualizerFrames already only cancels RAF; retain. **7198–7227, 7528–7533, 7597:** wake lock is optional screen feature; existing function releases when not wanted and guards late requests. Test v3.55 with feature off and isolated no-wake-lock variant; do not replace with forced wake lock or assume release pauses audio.
+**4–20, 3355–3388, 4034, 4605:** native guard already exists. Verify active engine and actual AudioContext creation in diagnostic output; preserve desktop visual mode. No new audio graph unless evidence requires it.
+
+### D. media-session.js — experimental P0
+**15–29, 68–89:** getCurrentTrackMeta depends on mutable virtualLibrary lookup. Snapshot metadata when source successfully commits; use it for active source until explicit unload, not stale previous track. On transient lookup miss retain current valid snapshot; clear metadata/position only when no active source or explicit terminal unload. Preserve temporary preview metadata precedence. Do not fake playing state.
+**91–145:** existing event guard ignores inactive elements; retain. Add playing/ended/error/emptied events where needed, synchronize on source commit and actual state transitions; measure whether 1000ms polling is needed before removing. Avoid repeated metadata/artwork reconstruction on visibility.
+**245–252:** restore visible-only context resume, and only for active visual local engine. Example test variant:
+```js
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') {
+    try {
+      const audio = getActiveAudioElement();
+      if (!nativeLocalPlayback && audio === localAudio && !audio.paused &&
+          audioCtx && ['suspended','interrupted'].includes(audioCtx.state)) {
+        audioCtx.resume().catch(() => {});
+      }
+    } catch (_) {}
+  }
+  bindCurrentAudio();
+});
+```
+This is a testable regression reversal, not a confirmed fix. Native mode should not require any AudioContext resume.
+
+### E. quick-play.js, diagnostics.js, index.html, onda-sw.js
+**quick-play.js 58–63, 198–202, 203–230:** preview stop removes src and calls load; pagehide intentionally ends temporary preview. Verify main playback never routes to preview when inactive; distinguish preview-only behavior in UAT. Do not change temporary file persistence contract.
+**diagnostics.js / device-qa.js:** extend existing opt-in diagnostics and export, rather than duplicate infrastructure. Inspect exact module interfaces before implementation. Add bounded redacted event buffer described above, record media time vs wall time and actual engine/version. No URLs, filenames, library data or upload.
+**index.html 430–432, 786–797:** expose actual active engine and build/worker status in Settings; distinguish requested engine requiring reopen. Keep versioned asset references synchronized with worker allowlist.
+**onda-sw.js 48–90, 94–129:** current worker restricts cache to static shell, first-install skipWaiting only; no direct local blob interception. Preserve staging. Additional release risk: network-first navigation may return newer HTML while old worker controls page; newer exact assets go to network, potentially mixed availability offline. Test online new navigation followed by offline restart and failed asset fetch; consider serving matching complete shell while old worker active if reproduced, without breaking staged upgrade. No evidence SW directly stops loaded local audio.
+### Implementation sequence and gates
+1. Add isolated fixture/diagnostics and capture baseline before P0 changes.
+2. Commit A persistence and startup fixes independently with regression tests.
+3. Test D visibility/metadata changes separately; compare traces.
+4. Test C dirty-only checkpoint separately; verify storage durability.
+5. Implement B prepare/commit and preload if transition gap reproduced; regression-test MIDI, streams, preview, manual skip, clear queue, shuffle/repeat.
+6. Verify E offline/update integrity and physical Android acceptance. Record each commit and results in this document. Do not label P0 resolved without device evidence.
+Source inspection completed for listed core ranges, current media-session and full SW; diagnostics module interfaces and complete pause call graph still require review during implementation. No production code changed.
