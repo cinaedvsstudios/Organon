@@ -10,7 +10,7 @@ async function runPlaybackSpecification(source) {
         check(v.shuffle===shuffle&&v.repeat===repeat,'mode hydration '+raw);
     }
     const queue=section("        function restorePlaybackQueueSnapshot()", "        let pendingResumePosition");
-    const queueResult=new Function('localStorage', `let playlistTracks=[],currentPlaybackPlaylistName=null,shuffleQueue=[],isShuffle=true,playbackQueueSnapshotRestored=false;const virtualLibrary={a:{id:'a'},b:{id:'b'},c:{id:'c'}},playlists={saved:['a','b','c']},PLAYBACK_QUEUE_KEY='key';const createPlayableTrackFromMeta=m=>({name:m.id});function resetShuffleQueue(){shuffleQueue=[0,1,2]};`+queue+`restorePlaybackQueueSnapshot();return {ids:playlistTracks.map(t=>t.name),upcoming:shuffleQueue,playlist:currentPlaybackPlaylistName}`)({getItem:()=>JSON.stringify({ids:['a','missing','b','c','b'],playlist:'saved',upcomingIds:['c','missing','b']})});
+    const queueResult=new Function('localStorage', `let playlistTracks=[],currentPlaybackPlaylistName=null,shuffleQueue=[],isShuffle=true,playbackQueueSnapshotRestored=false,pendingPlayNextIds=[],shuffleDisplayIds=[];const virtualLibrary={a:{id:'a'},b:{id:'b'},c:{id:'c'}},playlists={saved:['a','b','c']},PLAYBACK_QUEUE_KEY='key';const createPlayableTrackFromMeta=m=>({name:m.id});function resetShuffleQueue(){shuffleQueue=[0,1,2]};`+queue+`restorePlaybackQueueSnapshot();return {ids:playlistTracks.map(t=>t.name),upcoming:shuffleQueue,playlist:currentPlaybackPlaylistName}`)({getItem:()=>JSON.stringify({ids:['a','missing','b','c','b'],playlist:'saved',upcomingIds:['c','missing','b']})});
     check(JSON.stringify(queueResult.ids)==='["a","b","c"]','restore valid unique queue IDs');
     check(JSON.stringify(queueResult.upcoming)==='[2,1]','restore exact surviving upcoming shuffle order');
     check(queueResult.playlist==='saved','restore existing playlist identity');
@@ -25,7 +25,7 @@ async function runPlaybackSpecification(source) {
         const streamAudio={pause:()=>calls.push('stream-pause')};
         const midiAudio={pause:()=>calls.push('midi-pause'),duration:10};
         const window={OndaMidi:{audio:midiAudio,isMidiTrack:f=>f.sourceType==='midi',prepare:async()=>({notes:[1]}),commitPrepared:()=>calls.push('midi-commit'),stopForTrackChange:()=>calls.push('midi-stop')}};
-        let activeAudio=localAudio,currentFile=playlistTracks[0],shuffleSignature='sig',shuffleQueue=[1,2,3,4],isShuffle=true;
+        let activeAudio=localAudio,currentFile=playlistTracks[0],shuffleSignature='sig',shuffleQueue=[1,2,3,4],isShuffle=true,pendingPlayNextIds=[],suppressQueueAutoScroll=false;const anchorPlayNextBlock=()=>{};
         const URL={createObjectURL:()=>{calls.push('new-url');return 'blob:new'},revokeObjectURL:u=>calls.push('revoke:'+u)};
         const nativeLocalPlayback=true,volSlider={value:1},speedSlider={value:1};
         const getTrackId=f=>f?.name,getPlaylistSignature=()=>'sig';
@@ -64,7 +64,7 @@ async function runPlaybackSpecification(source) {
             const virtualLibrary=Object.fromEntries(tracks.map(id=>[id,{id,streamUrl:id==='stream'?'https://example.invalid':null}]));
             let resolveLibrary,prepared=[],commits=[],plays=0,notices=[];
             const persistentLibraryReady=new Promise(r=>resolveLibrary=r);
-            const restorePlaybackQueueSnapshot=()=>{},getTrackId=f=>f?.name,createPlayableTrackFromMeta=m=>({name:m.id}),shuffleIndexes=a=>a;
+            const reconcilePlayNext=()=>[],restorePlaybackQueueSnapshot=()=>{},getTrackId=f=>f?.name,createPlayableTrackFromMeta=m=>({name:m.id}),shuffleIndexes=a=>a;
             const prepareTrack=async (file,generation)=>{prepared.push(file.name);if(fail.includes(file.name))return {status:'missing'};return {status:'ready',file,generation}};
             const commitPreparedTrack=async (p,opts)=>{if(p.generation!==trackLoadRequestId)return {status:'stale'};currentFile=p.file;commits.push({id:p.file.name,...opts});return {status:'ready'}};
             const playAudio=async()=>{plays++;return true},showToast=m=>notices.push(m);
@@ -85,7 +85,7 @@ async function runPlaybackSpecification(source) {
     const staleStartup=makeStartup({last:'a'},['a']);const pendingStartup=staleStartup.prepareStartupCandidate();staleStartup.clear();staleStartup.resolveLibrary();
     check((await pendingStartup).status==='stale'&&staleStartup.state().commits.length===0,'explicit clear invalidates pending startup preparation');
     const advance=section("        async function advanceAfterEnd(", "        function handleTrackEnded(");
-    const skipEnv=new Function(`const activeAudio={ended:true};let currentTrackIndex=2,playlistTracks=[0,1,2],isShuffle=true,isRepeatAll=true,shuffleQueue=[0],shuffleSignature='sig';const attempts=[];let stopped=false;const getPlaylistSignature=()=>'sig';function resetShuffleQueue(){shuffleQueue=[0,1]};async function switchTrack(i){attempts.push(i);return {status:i===1?'ready':'missing'}};function stopAtPlaylistEnd(){stopped=true};`+advance+`return {run:()=>advanceAfterEnd(activeAudio),state:()=>({attempts,stopped})};`)();
+    const skipEnv=new Function(`const activeAudio={ended:true};let currentTrackIndex=2,playlistTracks=[0,1,2],isShuffle=true,isRepeatAll=true,shuffleQueue=[0],shuffleSignature='sig',pendingPlayNextIds=[];const reconcilePlayNext=()=>[],getTrackId=x=>x,checkpointPlaybackQueue=()=>{};const attempts=[];let stopped=false;const getPlaylistSignature=()=>'sig';function resetShuffleQueue(){shuffleQueue=[0,1]};async function switchTrack(i){attempts.push(i);return {status:i===1?'ready':'missing'}};function stopAtPlaylistEnd(){stopped=true};`+advance+`return {run:()=>advanceAfterEnd(activeAudio),state:()=>({attempts,stopped})};`)();
     await skipEnv.run();
     check(JSON.stringify(skipEnv.state().attempts)==='[0,1]'&&!skipEnv.state().stopped,'shuffle repeat-all skips missing target without retrying already attempted index');
     return results;
