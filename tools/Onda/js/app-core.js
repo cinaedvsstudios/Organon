@@ -35,6 +35,8 @@
         
         // Multi-track Active Playlist queue
         let playlistTracks = [];
+        let pendingPlayNextIds = [];
+        let shuffleDisplayIds = [];
         let currentTrackIndex = -1;
         let currentFile = null;
         let trackLoadRequestId = 0;
@@ -218,12 +220,15 @@
         let playbackQueueSnapshotRestored = false;
         function checkpointPlaybackQueue() {
             if (!playbackQueueSnapshotRestored) return;
+            reconcilePlayNext();
             try {
                 if (nextPrefetch && nextPrefetch.signature !== getPlaylistSignature()) nextPrefetch = null;
                 localStorage.setItem(PLAYBACK_QUEUE_KEY, JSON.stringify({
                 version: 1, ids: playlistTracks.map(getTrackId).filter(Boolean),
                 playlist: currentFile ? getCurrentPlaybackPlaylistName() || null : currentPlaybackPlaylistName || null,
                 trackId: currentFile?.name || null,
+                priorityIds: pendingPlayNextIds.slice(),
+                displayIds: isShuffle ? getStableShuffleDisplayIds() : null,
                 upcomingIds: isShuffle && shuffleSignature === getPlaylistSignature()
                     ? shuffleQueue.map(i => getTrackId(playlistTracks[i])).filter(Boolean) : null
             })); } catch (_) {}
@@ -236,11 +241,15 @@
                 if (!Array.isArray(saved?.ids)) return;
                 const ids = [...new Set(saved.ids.filter(id => typeof id === 'string' && virtualLibrary[id]))];
                 playlistTracks = ids.map(id => createPlayableTrackFromMeta(virtualLibrary[id]));
+                pendingPlayNextIds = [...new Set((Array.isArray(saved.priorityIds) ? saved.priorityIds : []).filter(id => ids.includes(id) && id !== saved.trackId))];
+                shuffleDisplayIds = [];
                 currentPlaybackPlaylistName = typeof saved.playlist === 'string' && playlists[saved.playlist] ? saved.playlist : null;
                 if (isShuffle) {
                     resetShuffleQueue(-1);
                     const upcoming = saved.upcomingIds || (Array.isArray(saved.upcoming) ? saved.upcoming.map(i => saved.ids[i]) : null);
                     if (Array.isArray(upcoming)) shuffleQueue = [...new Set(upcoming.map(id => ids.indexOf(id)).filter(i => i >= 0))];
+                    if (Array.isArray(saved.displayIds)) shuffleDisplayIds = [...new Set(saved.displayIds.filter(id=>ids.includes(id)))];
+                    else shuffleDisplayIds = [...new Set([saved.trackId,...(upcoming||[]),...ids].filter(id=>ids.includes(id)))];
                 }
             } catch (_) {}
         }
@@ -1231,25 +1240,82 @@
             for(const [label,value] of [['File',meta.fileName],['Artist',meta.artist],['Album',meta.album],['Duration',queueDurationLabel(meta)],['Source',sourceStatus(meta)],['Location',meta.localPath],['Playlists',getTrackPlaylistNames(id).join(', ')],['Tags',(meta.tags||[]).join(', ')]]){if(value){const line=document.createElement('p');line.textContent=label+': '+value;body.append(line);}}
             showModal('modal-track-info-shared');
         }
-        function repositionTrackInQueue(id,next){
-            if(!virtualLibrary[id]||id===currentFile?.name)return;
-            const prior=playlistTracks.slice(),current=prior[currentTrackIndex];
-            if(isShuffle&&shuffleSignature!==getPlaylistSignature())resetShuffleQueue(currentTrackIndex);
-            const upcoming=isShuffle?shuffleQueue.map(i=>prior[i]).filter(Boolean):[];
-            const item=prior.find(t=>getTrackId(t)===id)||createPlayableTrackFromMeta(virtualLibrary[id]);
-            playlistTracks=prior.filter(t=>getTrackId(t)!==id);
-            currentTrackIndex=current?playlistTracks.indexOf(current):-1;
-            if(currentTrackIndex<0&&currentFile)currentTrackIndex=playlistTracks.findIndex(t=>getTrackId(t)===currentFile.name);
-            if(next)playlistTracks.splice(currentTrackIndex+1,0,item);else playlistTracks.push(item);
-            if(isShuffle){const rest=upcoming.filter(t=>getTrackId(t)!==id&&playlistTracks.includes(t));shuffleQueue=(next?[item,...rest]:[...rest,item]).map(t=>playlistTracks.indexOf(t)).filter(i=>i>=0&&i!==currentTrackIndex);shuffleSignature=getPlaylistSignature();}
-            saveActiveLibraryState(next?'manual-play-next':'manual-queue-end');updateNowPlayingPlaylistPanel();showToast(next?'Scheduled to play next.':'Moved to end of queue.');
+        // Priority requests are queue-local stable IDs, never saved playlist edits.
+        function reconcilePlayNext() {
+            const ids = new Set(playlistTracks.map(getTrackId));
+            pendingPlayNextIds = [...new Set(pendingPlayNextIds.filter(id => ids.has(id) && id !== currentFile?.name && virtualLibrary[id]))];
+            return pendingPlayNextIds;
         }
+
+        function getStableShuffleDisplayIds() {
+            const ids = playlistTracks.map(getTrackId).filter(Boolean);
+            shuffleDisplayIds = [...new Set([...shuffleDisplayIds.filter(id=>ids.includes(id)), ...ids])];
+            return shuffleDisplayIds.slice();
+        }
+
+        function anchorPlayNextBlock() {
+            const priority = reconcilePlayNext();
+            if (!priority.length) return;
+            const prior = playlistTracks.slice();
+            const active = prior[currentTrackIndex];
+            const shuffled = isShuffle ? shuffleQueue.map(i=>prior[i]).filter(Boolean).map(getTrackId) : [];
+            const block = priority.map(id=>prior.find(t=>getTrackId(t)===id)).filter(Boolean);
+            const remaining = prior.filter(t=>!priority.includes(getTrackId(t)));
+            const currentId = currentFile?.name;
+            const anchor = currentId ? remaining.findIndex(t=>getTrackId(t)===currentId) : -1;
+            remaining.splice(anchor+1,0,...block);
+            playlistTracks = remaining;
+            currentTrackIndex = currentId ? remaining.findIndex(t=>t===active && getTrackId(t)===currentId) : -1;
+            if (currentTrackIndex<0 && currentId) currentTrackIndex = remaining.findIndex(t=>getTrackId(t)===currentId);
+            if (isShuffle) {
+                shuffleQueue = [...new Set([...priority,...shuffled])].map(id=>remaining.findIndex(t=>getTrackId(t)===id)).filter(i=>i>=0 && i!==currentTrackIndex);
+                shuffleSignature = getPlaylistSignature();
+                const display = getStableShuffleDisplayIds().filter(id=>!priority.includes(id));
+                display.splice(display.indexOf(currentId)+1,0,...priority);
+                shuffleDisplayIds = display;
+            }
+        }
+
+        function repositionTrackInQueue(id,next){
+            if(!virtualLibrary[id] || id===currentFile?.name || virtualLibrary[id].sourceType==='reference') return;
+            reconcilePlayNext();
+            if(next && pendingPlayNextIds.includes(id)) { showToast('Already scheduled to play next.'); return; }
+            if(isShuffle && shuffleSignature!==getPlaylistSignature()) resetShuffleQueue(currentTrackIndex);
+            const prior=playlistTracks.slice(), currentId=currentFile?.name;
+            const upcoming=isShuffle?shuffleQueue.map(i=>getTrackId(prior[i])).filter(Boolean):[];
+            const item=prior.find(t=>getTrackId(t)===id)||createPlayableTrackFromMeta(virtualLibrary[id]);
+            pendingPlayNextIds=pendingPlayNextIds.filter(x=>x!==id);
+            playlistTracks=prior.filter(t=>getTrackId(t)!==id);
+            if(next) {
+                playlistTracks.push(item);
+                pendingPlayNextIds.push(id);
+            } else {
+                playlistTracks.push(item);
+            }
+            currentTrackIndex=currentId?playlistTracks.findIndex(t=>getTrackId(t)===currentId):-1;
+            if(isShuffle){
+                shuffleQueue=[...new Set([...upcoming.filter(x=>x!==id),id])].map(x=>playlistTracks.findIndex(t=>getTrackId(t)===x)).filter(i=>i>=0&&i!==currentTrackIndex);
+                shuffleSignature=getPlaylistSignature();
+                if(!next) shuffleDisplayIds=[...getStableShuffleDisplayIds().filter(x=>x!==id),id];
+            }
+            anchorPlayNextBlock();
+            nextPrefetch=null;
+            checkpointPlaybackQueue();
+            prefetchNextLocalTrack();
+            saveActiveLibraryState(next?'manual-play-next':'manual-queue-end');
+            updateNowPlayingPlaylistPanel();
+            showToast(next?'Scheduled to play next.':'Moved to end of queue.');
+        }
+
         function removeTrackFromActiveQueue(id){
             const i=playlistTracks.findIndex(t=>getTrackId(t)===id);
-            if(i<0||i===currentTrackIndex||id===currentFile?.name)return;
+            if(i<0||id===currentFile?.name)return;
             const upcoming=isShuffle?shuffleQueue.map(i=>playlistTracks[i]).filter(Boolean):[];
             playlistTracks.splice(i,1);if(i<currentTrackIndex)currentTrackIndex--;
+            pendingPlayNextIds=pendingPlayNextIds.filter(x=>x!==id);
+            shuffleDisplayIds=shuffleDisplayIds.filter(x=>x!==id);
             if(isShuffle){shuffleQueue=upcoming.map(t=>playlistTracks.indexOf(t)).filter(i=>i>=0&&i!==currentTrackIndex);shuffleSignature=getPlaylistSignature();}
+            nextPrefetch=null;checkpointPlaybackQueue();prefetchNextLocalTrack();
             saveActiveLibraryState('remove-from-active-queue');updateNowPlayingPlaylistPanel();showToast('Removed from queue. Library and playlists unchanged.');
         }
         async function downloadSavedTrack(id){
@@ -1263,7 +1329,7 @@
             document.getElementById('onda-track-action-title').textContent=getDisplayTitle(meta);
             const list=document.getElementById('onda-track-action-list');list.replaceChildren();
             const current=id===currentFile?.name,queued=playlistTracks.some(t=>getTrackId(t)===id);
-            for(const [symbol,label,handler,disabled] of [['⏭','Play next',()=>repositionTrackInQueue(id,true),current],['☷','Move to end of queue',()=>repositionTrackInQueue(id,false),current],['↓','Export audio file',()=>downloadSavedTrack(id),meta.sourceType==='stream'||meta.sourceType==='reference'],['×','Remove from queue',()=>removeTrackFromActiveQueue(id),current||!queued]]){
+            for(const [symbol,label,handler,disabled] of [['⏭','Play Next',()=>repositionTrackInQueue(id,true),current||meta.sourceType==='reference'],['☷','Move to end of queue',()=>repositionTrackInQueue(id,false),current],['↓','Export audio file',()=>downloadSavedTrack(id),meta.sourceType==='stream'||meta.sourceType==='reference'],['×','Remove from queue',()=>removeTrackFromActiveQueue(id),current||!queued]]){
                 const b=document.createElement('button');b.type='button';b.className='btn-pill onda-track-menu-action';b.disabled=!!disabled;
                 const icon=document.createElement('span');icon.textContent=symbol;icon.setAttribute('aria-hidden','true');const text=document.createElement('span');text.textContent=label;b.append(icon,text);
                 b.addEventListener('click',()=>{closeModal('modal-track-actions');handler();});list.append(b);
@@ -1600,6 +1666,8 @@
                 removeTrackIdFromAllPlaylists(id);
             });
             playlistTracks = playlistTracks.filter(track => !selectedLibraryIds.has(getTrackId(track)));
+            currentTrackIndex=playlistTracks.findIndex(t=>getTrackId(t)===currentFile?.name);
+            reconcilePlayNext();nextPrefetch=null;
             recentTrackIds = recentTrackIds.filter(id => !selectedLibraryIds.has(id));
             if (currentFile && selectedLibraryIds.has(currentFile.name)) {
                 pauseAudio();
@@ -1741,6 +1809,8 @@
             const oldQueue=playlistTracks, oldCurrent= currentFile;
             const oldIndex=currentTrackIndex;
             const targets=new Set(aliases.values()), seen=new Set();
+            pendingPlayNextIds=[...new Set(pendingPlayNextIds.map(id=>aliases.get(id)||id))];
+            shuffleDisplayIds=[...new Set(shuffleDisplayIds.map(id=>aliases.get(id)||id))];
             playlistTracks=[];
             oldQueue.forEach((track,index)=>{
                 const oldId=getTrackId(track),id=aliases.get(oldId)||oldId;
@@ -2486,6 +2556,7 @@
                     saveRecentTrackIds();
                 }
                 if (data.queue && Array.isArray(data.queue.trackIds)) {
+                    pendingPlayNextIds=[];shuffleDisplayIds=[];nextPrefetch=null;
                     playlistTracks = data.queue.trackIds
                         .map(id => virtualLibrary[id] ? createPlayableTrackFromMeta(virtualLibrary[id]) : null)
                         .filter(Boolean);
@@ -3503,10 +3574,12 @@
 
         function resetShuffleQueue(excludeIndex = currentTrackIndex) {
             shuffleSignature = getPlaylistSignature();
-            shuffleQueue = shuffleIndexes(
+            const priority = reconcilePlayNext().map(id=>playlistTracks.findIndex(t=>getTrackId(t)===id)).filter(i=>i>=0&&i!==excludeIndex);
+            shuffleQueue = [...priority,...shuffleIndexes(
                 Array.from({ length: playlistTracks.length }, (_, index) => index)
-                    .filter(index => index !== excludeIndex)
-            );
+                    .filter(index => index !== excludeIndex && !priority.includes(index))
+            )];
+            shuffleDisplayIds = [...(excludeIndex>=0?[getTrackId(playlistTracks[excludeIndex])]:[]),...shuffleQueue.map(i=>getTrackId(playlistTracks[i]))].filter(Boolean);
         }
 
         function takeNextShuffleIndex(allowWrap = false) {
@@ -3565,6 +3638,7 @@
             if (!isShuffle) {
                 shuffleQueue = [];
                 shuffleSignature = '';
+                shuffleDisplayIds = [];
             }
             persistPlaybackModes();
             nextPrefetch = null;
@@ -3589,6 +3663,8 @@
 
         function peekNextTrackIndex({ignoreRepeatOne = false} = {}) {
             if (isRepeatOne && !ignoreRepeatOne) return currentTrackIndex;
+            const priority = reconcilePlayNext().map(id=>playlistTracks.findIndex(t=>getTrackId(t)===id)).find(i=>i>=0&&i!==currentTrackIndex);
+            if(priority!==undefined) return priority;
             if (isShuffle) {
                 if (shuffleSignature !== getPlaylistSignature()) resetShuffleQueue(currentTrackIndex);
                 if (!shuffleQueue.length && isRepeatAll) resetShuffleQueue(currentTrackIndex);
@@ -3619,8 +3695,9 @@
             const seen = new Set([currentTrackIndex]);
             let cursor = currentTrackIndex;
             while (audioObject === activeAudio && seen.size <= playlistTracks.length) {
-                let index;
-                if (isShuffle) {
+                let index = reconcilePlayNext().map(id=>playlistTracks.findIndex(t=>getTrackId(t)===id)).find(i=>i>=0&&!seen.has(i));
+                if (index!==undefined) { /* explicit priority precedes ordinary order */ }
+                else if (isShuffle) {
                     if (shuffleSignature !== getPlaylistSignature()) resetShuffleQueue(currentTrackIndex);
                     index = shuffleQueue.find(i => i >= 0 && i < playlistTracks.length && !seen.has(i)) ?? -1;
                     if (index < 0 && isRepeatAll) {
@@ -3631,9 +3708,12 @@
                 cursor = index;
                 if (index < 0 || seen.has(index)) break;
                 seen.add(index);
+                const attemptedId = getTrackId(playlistTracks[index]);
                 const result = await switchTrack(index, {quiet:true});
                 if (result?.status === 'ready' || result?.status === 'blocked' || result?.status === 'stale') return;
                 if (isShuffle) shuffleQueue = shuffleQueue.filter(i => i !== index);
+                pendingPlayNextIds=pendingPlayNextIds.filter(id=>id!==attemptedId);
+                checkpointPlaybackQueue();
             }
             if (audioObject === activeAudio && audioObject.ended !== false) stopAtPlaylistEnd(audioObject);
         }
@@ -4141,7 +4221,7 @@
             return { status: 'ready', file, key, meta, midi, stream, blob, parsedMidi, generation };
         }
 
-        async function commitPreparedTrack(prepared, { index, autoplay = true, position = 0 }) {
+        async function commitPreparedTrack(prepared, { index, autoplay = true, position = 0, manualQueuePlay = false }) {
             const { file, key, meta, midi, stream, blob, parsedMidi, generation } = prepared;
             if (generation !== trackLoadRequestId || playlistTracks[index] !== file) return { status: 'stale' };
             const target = midi ? window.OndaMidi.audio : stream ? streamAudio : localAudio;
@@ -4162,7 +4242,15 @@
             committedPlaybackMetadata = { ...meta };
             delete committedPlaybackMetadata.blobFile;
             playbackIntent = autoplay;
-            if (isShuffle && shuffleSignature === getPlaylistSignature()) shuffleQueue = shuffleQueue.filter(i => i !== index);
+            if (isShuffle) {
+                if(shuffleSignature!==getPlaylistSignature()) resetShuffleQueue(index);
+                if(manualQueuePlay) {
+                    const order=getStableShuffleDisplayIds();
+                    shuffleQueue=order.slice(order.indexOf(key)+1).map(id=>playlistTracks.findIndex(t=>getTrackId(t)===id)).filter(i=>i>=0&&i!==index);
+                } else shuffleQueue = shuffleQueue.filter(i => i !== index);
+            }
+            pendingPlayNextIds=pendingPlayNextIds.filter(id=>id!==key);
+            anchorPlayNextBlock();
             pendingResumePosition = Number.isFinite(position) && position > 0 ? { id:key, time:position } : null;
             if (stream) target.src = file.streamUrl || meta.streamUrl;
             else if (midi && pendingResumePosition) { target.currentTime = Math.max(0, Math.min(position, Math.max(0,target.duration - 1))); pendingResumePosition = null; }
@@ -4377,6 +4465,7 @@
                 try{localStorage.removeItem(LAST_POSITION_KEY);localStorage.removeItem(LAST_PLAYED_TRACK_KEY);localStorage.setItem(PLAYBACK_QUEUE_KEY, JSON.stringify({ids:[],playlist:null}));localStorage.removeItem(LAST_PLAYED_PLAYLIST_KEY);}catch(_){}
                 window.OndaMediaSession?.refresh?.();
             }
+            pendingPlayNextIds=[];shuffleDisplayIds=[];
             playlistTracks=retained?[retained]:[];
             currentTrackIndex=retained?0:-1;currentPlaybackPlaylistName=null;
             if(isShuffle)resetShuffleQueue(currentTrackIndex);else{shuffleQueue=[];shuffleSignature='';}
@@ -4410,14 +4499,8 @@
             const originalOrder = ids.map((_, index) => index);
             if (isShuffle && shuffleSignature !== getPlaylistSignature()) resetShuffleQueue(selectedIndex);
             const upcoming = isShuffle ? shuffleQueue.filter(index => index !== selectedIndex && index >= 0 && index < ids.length) : [];
-            const shownOrder = isShuffle
-                ? [...(selectedIndex >= 0 ? [selectedIndex] : []), ...upcoming,
-                    ...originalOrder.filter(index => index !== selectedIndex && !upcoming.includes(index))]
-                : originalOrder;
-            const nextIndex = isRepeatOne && selectedIndex >= 0 ? selectedIndex
-                : isShuffle ? (upcoming[0] ?? -1)
-                : selectedIndex < 0 ? (ids.length ? 0 : -1)
-                : selectedIndex + 1 < ids.length ? selectedIndex + 1 : (isRepeatAll && ids.length > 1 ? 0 : -1);
+            const shownOrder = isShuffle ? getStableShuffleDisplayIds().map(id=>ids.indexOf(id)).filter(i=>i>=0) : originalOrder;
+            const nextIndex = peekNextTrackIndex();
             const nextMeta = nextIndex >= 0 ? (virtualLibrary[ids[nextIndex]] || queue[nextIndex]) : null;
         
             if (pills) {
@@ -4509,7 +4592,7 @@
                     row.dataset.trackId = id || '';
                     row.dataset.queueIndex = String(idx);
                     if (active) row.setAttribute('aria-current', 'true');
-                    const statusLabel = active ? 'Now playing' : upNext ? 'Up next' : isShuffle && !upcoming.includes(idx) ? 'Outside upcoming order' : 'Queued';
+                    const statusLabel = active ? 'Now playing' : upNext ? 'Up next' : pendingPlayNextIds.includes(id) ? 'Play Next · '+(pendingPlayNextIds.indexOf(id)+1) : isShuffle && !upcoming.includes(idx) ? 'Outside upcoming order' : 'Queued';
                     row.innerHTML = `
                         <div class="history-list-number">${displayIndex + 1}</div>
                         <div class="onda-track-text-wrap">
@@ -4537,21 +4620,17 @@
                 if (!Number.isInteger(targetIndex) || targetIndex < 0 || targetIndex >= playlistTracks.length) return;
                 const id = getTrackId(playlistTracks[targetIndex]);
                 if (!id) return;
+                if (button.classList.contains('btn-onda-track-more')) { openTrackActions(id); return; }
                 if (button.classList.contains('btn-now-remove-from-queue')) {
                     if (targetIndex === currentTrackIndex || id === currentFile?.name && targetIndex === selectedIndex) {
                         showToast('The playing track stays in the queue.');
                         return;
                     }
-                    playlistTracks.splice(targetIndex, 1); // Only remove from active queue, never Library or saved playlist.
-                    if (targetIndex < currentTrackIndex) currentTrackIndex -= 1;
-                    if (isShuffle) resetShuffleQueue(currentTrackIndex);
-                    saveActiveLibraryState('remove-from-active-queue');
-                    updateNowPlayingPlaylistPanel();
-                    showToast('Removed from current queue. Saved music and playlists are unchanged.');
+                    removeTrackFromActiveQueue(id);
                     return;
                 }
                 if (button.classList.contains('btn-now-play-track')) {
-                    switchTrack(targetIndex); // Play the existing queue item; never import it again.
+                    switchTrack(targetIndex, {manualQueuePlay:true}); // Select position in the existing displayed queue.
                     return;
                 }
                 if (button.classList.contains('btn-now-info-track')) {
@@ -4948,22 +5027,8 @@
 
         function skipToNextTrack() {
             if (!playlistTracks.length) return;
-            if (currentTrackIndex < 0) {
-                if (isShuffle) { const next = peekNextTrackIndex({ignoreRepeatOne:true}); switchTrack(next >= 0 ? next : 0); }
-                else switchTrack(0);
-                return;
-            }
-            if (playlistTracks.length <= 1) return;
-
-            if (isShuffle) {
-                const nextIndex = peekNextTrackIndex({ignoreRepeatOne:true});
-                if (nextIndex >= 0) switchTrack(nextIndex);
-                return;
-            }
-
-            const nextIndex = currentTrackIndex + 1;
-            if (nextIndex < playlistTracks.length) switchTrack(nextIndex);
-            else if (isRepeatAll) switchTrack(0);
+            const index=peekNextTrackIndex({ignoreRepeatOne:true});
+            if(index>=0 && index!==currentTrackIndex) return switchTrack(index);
         }
         function formatTime(seconds) {
             if (isNaN(seconds)) return "0:00";
@@ -6342,6 +6407,7 @@
                 }
                 if (e.target.classList.contains('btn-detail-play-track')) {
                     const ids = normalisePlaylistToIds(playlists[name] || []);
+                    pendingPlayNextIds=[];shuffleDisplayIds=[];nextPrefetch=null;
                     playlistTracks = ids.map(trackId => virtualLibrary[trackId] ? createPlayableTrackFromMeta(virtualLibrary[trackId]) : null).filter(Boolean);
                     currentPlaybackPlaylistName = name;
                     const targetIndex = playlistTracks.findIndex(track => getTrackId(track) === id);
@@ -6357,6 +6423,7 @@
             if (tracksInPl.length === 0) { showToast(`Playlist ${playlistName} is empty or needs relink!`); return; }
             activePlaylistView = playlistName;
             currentPlaybackPlaylistName = playlistName;
+            pendingPlayNextIds=[];shuffleDisplayIds=[];nextPrefetch=null;
             playlistTracks = tracksInPl;
             if (isShuffle) resetShuffleQueue(0);
             switchTrack(0);
