@@ -74,7 +74,7 @@
         return {
             app: 'Onda Media Player',
             format: 'onda-redacted-performance-v1',
-            version: 'v3.56',
+            version: 'v3.60',
             playbackBuild: window.OndaPlaybackTrace?.buildStatus?.() || null,
             browserVersions: { chrome: (navigator.userAgent || '').match(/Chrome\/([0-9.]+)/)?.[1] || null, android: (navigator.userAgent || '').match(/Android ([0-9.]+)/)?.[1] || null },
             playbackTrace: window.OndaPlaybackTrace?.read?.() || [],
