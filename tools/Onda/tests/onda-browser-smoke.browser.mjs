@@ -1379,7 +1379,18 @@ async function mobileSmoke(browser, baseUrl) {
         const expectedNext=await page.locator('.onda-current-queue-next-row').getAttribute('data-track-id');
         await page.locator('#btn-next').click();
         await page.waitForFunction(id=>document.querySelector('.now-playing-current-track')?.dataset.trackId===id,expectedNext);
+        const stableBefore = await queueOrder();
+        const manualId=stableBefore[3];
+        await page.locator('#now-playing-playlist-track-list [data-queue-index]').nth(3).locator('.btn-now-play-track').click();
+        await page.waitForFunction(id=>document.querySelector('.now-playing-current-track')?.dataset.trackId===id,manualId);
+        assert.deepEqual(await queueOrder(),stableBefore,'manual shuffled selection must retain displayed order');
+        assert.equal(await page.locator('.onda-current-queue-next-row').getAttribute('data-track-id'),stableBefore[4]);
         await page.locator('#btn-shuffle').click();
+        const sequentialBefore=await queueOrder();
+        await page.locator('#now-playing-playlist-track-list [data-queue-index]').nth(2).locator('.btn-now-play-track').click();
+        await page.waitForFunction(id=>document.querySelector('.now-playing-current-track')?.dataset.trackId===id,sequentialBefore[2]);
+        assert.deepEqual(await queueOrder(),sequentialBefore,'manual sequential selection leaves queue unchanged');
+        assert.equal(await page.locator('.onda-current-queue-next-row').getAttribute('data-track-id'),sequentialBefore[3]);
         await page.locator('#btn-database-engine').click();
         await page.locator('#db-library-search').fill('');
         await page.locator('#db-library-results [data-onda-action="play"]').first().waitFor({state:'visible'});
@@ -1456,6 +1467,26 @@ async function mobileSmoke(browser, baseUrl) {
         await page.locator('#btn-close-library-manager').click();
         await page.locator('#tab-btn-queue').click();
         assert.equal(await page.locator('.onda-current-queue-next-row').getAttribute('data-track-id'),nextId);
+        const initialPriorityOrder=await queueOrder();
+        const currentId=await page.locator('.now-playing-current-track').getAttribute('data-track-id');
+        const extraPriority=initialPriorityOrder.filter(id=>id!==currentId&&id!==nextId).slice(-2);
+        const sourceBeforePriority=await page.evaluate(()=>localAudio.src);
+        const cacheBeforePriority=await cachedAudioCount(page);
+        for(const id of extraPriority){
+            const row=page.locator('#now-playing-playlist-track-list [data-queue-index]').filter({has:page.locator('button[data-onda-action="more"]')});
+            const idx=(await queueOrder()).indexOf(id);
+            await row.nth(idx).locator('.btn-onda-track-more').click();
+            await page.locator('#onda-track-action-list').getByRole('button',{name:'Play Next',exact:true}).click();
+        }
+        const ordered=await queueOrder(), expectedPriority=[nextId,...extraPriority];
+        assert.deepEqual(ordered.slice(ordered.indexOf(currentId)+1,ordered.indexOf(currentId)+4),expectedPriority);
+        assert.deepEqual(await page.evaluate(()=>pendingPlayNextIds.slice()),expectedPriority);
+        assert.equal(await page.evaluate(()=>localAudio.src),sourceBeforePriority,'priority scheduling does not replace active audio');
+        assert.equal(await cachedAudioCount(page),cacheBeforePriority);
+        await page.locator('.btn-now-reshuffle').click();
+        assert.equal(await page.locator('.onda-current-queue-next-row').getAttribute('data-track-id'),nextId);
+        assert.deepEqual(await page.evaluate(()=>pendingPlayNextIds.slice()),expectedPriority);
+        await page.locator('#btn-shuffle').click();
         const start=await page.evaluate(()=>document.querySelector('audio.onda-hidden-audio').currentTime);
         await page.evaluate(()=>{Object.defineProperty(document,'hidden',{configurable:true,value:true});Object.defineProperty(document,'visibilityState',{configurable:true,value:'hidden'});document.dispatchEvent(new Event('visibilitychange'));});
         await page.waitForTimeout(350);
