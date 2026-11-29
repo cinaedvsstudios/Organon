@@ -4,6 +4,10 @@
         const PLAYBACK_ENGINE_KEY='ondaPlaybackEngineModeV1';
         function readPlaybackEnginePreference(){try{const v=localStorage.getItem(PLAYBACK_ENGINE_KEY);return ['native','visual'].includes(v)?v:'auto';}catch(_){return 'auto';}}
         const initialPlaybackEngine=readPlaybackEnginePreference();
+        const ENGINE_SWITCH_RECEIPT_KEY='ondaEngineSwitchReceiptV1';
+        let playbackEngineSwitchPending=false;
+        let playbackEngineSwitchMessage='';
+        let playbackEngineSwitchConfirmed=false;
         const nativeLocalPlayback=initialPlaybackEngine==='native'||(initialPlaybackEngine==='auto'&&(/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)||matchMedia('(pointer: coarse)').matches));
         const localAudio = new Audio();
         const streamAudio = new Audio();
@@ -116,8 +120,8 @@
         const durationScanAttempted = new WeakSet();
         let marqueeFrame = 0;
         let marqueeResizeTimer = 0;
-        const ONDA_VERSION = 'v3.63';
-        const ONDA_BUILD_ID = 'uat-20261129-r2';
+        const ONDA_VERSION = 'v3.64';
+        const ONDA_BUILD_ID = 'uat-20261129-r3';
         let playbackBuildStatus = {page:ONDA_VERSION, buildId:ONDA_BUILD_ID, engine:nativeLocalPlayback?'native':'visual', worker:'unreported', pending:'unknown'};
         const DESKTOP_MODE_KEY = 'ondaForceDesktopModeV1';
         const MOBILE_BREAKPOINT = 768;
@@ -5112,8 +5116,42 @@
             const willOpen = !advancedControls.classList.contains('is-open');
             advancedControls.classList.toggle('is-open', willOpen);
             btnToggleAdvanced.classList.toggle('active-state', willOpen);
-            if (willOpen) resetSettingsPopupPosition();
+            if (willOpen) { resetSettingsPopupPosition(); refreshPlaybackEngineChoice(); }
         });
+
+        // Bind beside the known-working settings toggle, not after queue/layout startup.
+        document.documentElement.dataset.ondaPlaybackEngine=nativeLocalPlayback?'native':'visual';
+        refreshPlaybackEngineChoice(true);
+        const engineSelect=document.getElementById('onda-background-mode');
+        const engineSwitchButton=document.getElementById('onda-apply-background-mode');
+        engineSelect?.addEventListener('change',()=>{playbackEngineSwitchMessage='';playbackEngineSwitchConfirmed=false;refreshPlaybackEngineChoice();});
+        if (engineSwitchButton) {
+            engineSwitchButton.dataset.engineBound='true';
+            let lastEnginePointer=0;
+            engineSwitchButton.addEventListener('pointerup',event=>{
+                if(event.button!==0 || !event.isPrimary) return;
+                event.preventDefault();
+                lastEnginePointer=Date.now();
+                applyPlaybackEngineChoice();
+            });
+            engineSwitchButton.addEventListener('click',()=>{
+                if(Date.now()-lastEnginePointer<500)return;
+                applyPlaybackEngineChoice();
+            });
+        }
+        try {
+            const receipt=JSON.parse(sessionStorage.getItem(ENGINE_SWITCH_RECEIPT_KEY)||'null');
+            if(receipt && Date.now()-receipt.at<120000) {
+                sessionStorage.removeItem(ENGINE_SWITCH_RECEIPT_KEY);
+                const expectedNative=receipt.mode==='native'||(receipt.mode==='auto'&&(/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)||matchMedia('(pointer: coarse)').matches));
+                playbackEngineSwitchConfirmed=initialPlaybackEngine===receipt.mode && readPlaybackEnginePreference()===receipt.mode && nativeLocalPlayback===expectedNative;
+                playbackEngineSwitchMessage=playbackEngineSwitchConfirmed?'✓ Engine switched successfully.':'Engine switch could not be verified.';
+                refreshPlaybackEngineChoice(true);
+                advancedControls.classList.add('is-open');
+                btnToggleAdvanced.classList.add('active-state');
+                resetSettingsPopupPosition();
+            }
+        } catch (_) {}
 
         btnCloseSettings.addEventListener('click', () => {
             onPopupDragEnd();
@@ -7531,14 +7569,12 @@
             try{localStorage.setItem(SCREEN_WAKE_KEY,keepScreenAwake?'1':'0');}catch(_){}
             refreshWakeStatus();syncScreenWakeLock();
         }
-        let playbackEngineSwitchPending = false;
-        let playbackEngineSwitchMessage = '';
         function refreshPlaybackEngineChoice(resetSelection = false) {
             const select=document.getElementById('onda-background-mode'),status=document.getElementById('onda-background-mode-status'),button=document.getElementById('onda-apply-background-mode');
             if (select && resetSelection) select.value=readPlaybackEnginePreference();
             const selected=select?.value || readPlaybackEnginePreference();
             const needsSwitch=selected!==initialPlaybackEngine || selected!==readPlaybackEnginePreference();
-            if (button) { button.disabled=playbackEngineSwitchPending; button.textContent=playbackEngineSwitchPending?'Switching…':'Save & switch engine'; }
+            if (button) { button.disabled=playbackEngineSwitchPending; button.textContent=playbackEngineSwitchPending?'Switching…':playbackEngineSwitchConfirmed?'✓ Engine switched successfully':'Save & switch engine'; button.classList.toggle('onda-engine-confirmed',playbackEngineSwitchConfirmed); }
             if (select) select.disabled=playbackEngineSwitchPending;
             if (status) status.textContent=(nativeLocalPlayback?'Active: native audio.':'Active: full visualiser engine.')+' '+(playbackEngineSwitchMessage || (needsSwitch?'Press Save & switch engine to apply.':'Selected engine is already active.'));
         }
@@ -7547,7 +7583,8 @@
             const selected=document.getElementById('onda-background-mode')?.value;
             if (!['auto','native','visual'].includes(selected)) return;
             if (selected===initialPlaybackEngine && selected===readPlaybackEnginePreference()) {
-                playbackEngineSwitchMessage='This engine is already active.';
+                playbackEngineSwitchConfirmed=true;
+                playbackEngineSwitchMessage='✓ This engine is already active.';
                 refreshPlaybackEngineChoice();
                 return;
             }
@@ -7557,6 +7594,7 @@
                 return;
             }
             playbackEngineSwitchPending=true;
+            playbackEngineSwitchConfirmed=false;
             playbackEngineSwitchMessage='Switching engine…';
             refreshPlaybackEngineChoice();
             try {
@@ -7583,6 +7621,7 @@
                 pauseAudio();
                 checkpointPlaybackPosition(true);
                 checkpointPlaybackQueue();
+                try { sessionStorage.setItem(ENGINE_SWITCH_RECEIPT_KEY,JSON.stringify({mode:selected,at:Date.now()})); } catch (_) {}
                 playbackEngineSwitchMessage='Saved. Restarting Onda…';
                 refreshPlaybackEngineChoice();
                 // Recreate the media element and graph once, without autoplay.
@@ -7590,6 +7629,7 @@
             } catch (error) {
                 console.warn('Could not apply playback engine:',error);
                 playbackEngineSwitchPending=false;
+                playbackEngineSwitchConfirmed=false;
                 playbackEngineSwitchMessage=error?.message || 'Could not switch engine. Please try again.';
                 refreshPlaybackEngineChoice();
                 showToast(playbackEngineSwitchMessage);
@@ -7915,9 +7955,7 @@
         window.addEventListener('pageshow',()=>syncScreenWakeLock());
         window.addEventListener('pagehide',()=>{const lock=screenWakeLock;screenWakeLock=null;if(lock&&!lock.released)lock.release().catch(()=>{});});
         document.documentElement.dataset.ondaPlaybackEngine=nativeLocalPlayback?'native':'visual';
-        refreshPlaybackEngineSetting(true);
-        safeBind('onda-background-mode','change',()=>{playbackEngineSwitchMessage='';refreshPlaybackEngineChoice();});
-        safeBind('onda-apply-background-mode','click',()=>applyPlaybackEngineChoice());
+        refreshPlaybackEngineSetting();
         document.addEventListener('click', (e) => { document.querySelectorAll('.library-action-group[open]').forEach(menu => { if (!menu.contains(e.target)) menu.removeAttribute('open'); }); }, true);
 
         document.addEventListener('click',event=>{

@@ -1,4 +1,4 @@
-/* Onda v3.63 — offline APP SHELL only.
+/* Onda v3.64 — offline APP SHELL only.
  * Never cache user audio, IndexedDB content, cloud responses, JSON libraries,
  * remote streams, or any other request not explicitly listed below.
  * First visit/update requires an internet connection. Subsequent startups may
@@ -7,36 +7,36 @@
 'use strict';
 
 const SHELL_CACHE_PREFIX = 'onda-static-shell-';
-const SHELL_CACHE = SHELL_CACHE_PREFIX + 'v3.63';
+const SHELL_CACHE = SHELL_CACHE_PREFIX + 'v3.64';
 // Kept outside SHELL_CACHE_PREFIX: the shipped v3.23 worker deletes old
 // active-shell caches during activation and must never delete a pending upgrade.
-const STAGED_SHELL_CACHE = 'onda-staged-shell-v3.63';
+const STAGED_SHELL_CACHE = 'onda-staged-shell-v3.64';
 const SHELL_FILES = [
     './index.html',
-    './css/tokens.css?v=3.63',
-    './css/base.css?v=3.63',
-    './css/layout.css?v=3.63',
-    './css/player.css?v=3.63',
-    './css/controls.css?v=3.63',
-    './css/library.css?v=3.63',
-    './css/playlists-now-playing.css?v=3.63',
-    './css/modals-settings.css?v=3.63',
-    './css/visualizer-tools.css?v=3.63',
-    './css/streaming.css?v=3.63',
-    './css/responsive.css?v=3.63',
-    './css/cloud-sync.css?v=3.63',
-    './icons/onda-icon-192.png?v=3.63',
-    './icons/onda-icon.svg?v=3.63',
-    './manifest.webmanifest?v=3.63',
-    './onda-midi.js?v=3.63',
-    './js/file-access.js?v=3.63',
-    './js/storage-audit.js?v=3.63',
-    './js/diagnostics.js?v=3.63',
-    './js/app-core.js?v=3.63',
-    './js/cloud-sync.js?v=3.63',
-    './js/media-session.js?v=3.63',
-    './js/quick-play.js?v=3.63',
-    './js/device-qa.js?v=3.63'
+    './css/tokens.css?v=3.64',
+    './css/base.css?v=3.64',
+    './css/layout.css?v=3.64',
+    './css/player.css?v=3.64',
+    './css/controls.css?v=3.64',
+    './css/library.css?v=3.64',
+    './css/playlists-now-playing.css?v=3.64',
+    './css/modals-settings.css?v=3.64',
+    './css/visualizer-tools.css?v=3.64',
+    './css/streaming.css?v=3.64',
+    './css/responsive.css?v=3.64',
+    './css/cloud-sync.css?v=3.64',
+    './icons/onda-icon-192.png?v=3.64',
+    './icons/onda-icon.svg?v=3.64',
+    './manifest.webmanifest?v=3.64',
+    './onda-midi.js?v=3.64',
+    './js/file-access.js?v=3.64',
+    './js/storage-audit.js?v=3.64',
+    './js/diagnostics.js?v=3.64',
+    './js/app-core.js?v=3.64',
+    './js/cloud-sync.js?v=3.64',
+    './js/media-session.js?v=3.64',
+    './js/quick-play.js?v=3.64',
+    './js/device-qa.js?v=3.64'
 ];
 
 const ROOT_URL = new URL('./', self.registration.scope);
@@ -130,5 +130,5 @@ self.addEventListener('fetch', event => {
 });
 
 self.addEventListener('message', event => {
-    if (event.data?.type === 'ONDA_BUILD_STATUS' && event.ports?.[0]) event.ports[0].postMessage({build:'v3.63 / uat-20261129-r2'});
+    if (event.data?.type === 'ONDA_BUILD_STATUS' && event.ports?.[0]) event.ports[0].postMessage({build:'v3.64 / uat-20261129-r3'});
 });

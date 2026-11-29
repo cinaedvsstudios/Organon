@@ -424,3 +424,5 @@
 #onda-apply-background-mode { min-height:44px; width:100%; background:rgba(38,97,92,.85); color:var(--alabaster-paper); border-color:var(--water-spray); font-weight:600; touch-action:manipulation; }
 #onda-apply-background-mode:disabled { opacity:.65; cursor:wait; }
 #onda-background-mode-status { display:block; min-height:1.2em; overflow-wrap:anywhere; }
+
+#onda-apply-background-mode.onda-engine-confirmed { background:#235e36; color:#fff; border-color:#84c99a; }

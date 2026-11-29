@@ -18,7 +18,7 @@ const mime = {
 };
 // Only the dedicated version-upgrade browser scenario switches this local test
 // server. All earlier scenarios use normal on-disk Onda files as before.
-let simulatedRelease = null; // null | 'v3.54' | 'v3.63-failing' | 'v3.63'
+let simulatedRelease = null; // null | 'v3.54' | 'v3.64-failing' | 'v3.64'
 let previousWorkerSource = '';
 let previousAssetLinks = new Map();
 function servePreviousIndex(html) {
@@ -53,8 +53,8 @@ function handler(request, response) {
         }
         // Explicitly simulate a failed NEW worker installation by serving an
         // unavailable new-version shell file. Never use this on live Netlify.
-        if (simulatedRelease === 'v3.63-failing' &&
-            url.pathname === '/css/tokens.css' && url.search === '?v=3.63') {
+        if (simulatedRelease === 'v3.64-failing' &&
+            url.pathname === '/css/tokens.css' && url.search === '?v=3.64') {
             response.writeHead(503, { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' })
                 .end('Test-only transient deployment failure');
             return;
@@ -67,13 +67,13 @@ function handler(request, response) {
                 bytes = Buffer.from(servePreviousIndex(bytes.toString('utf8')));
             } else if (url.pathname === '/js/app-core.js') {
                 bytes = Buffer.from(bytes.toString('utf8')
-                    .replace("const ONDA_VERSION = 'v3.63';", "const ONDA_VERSION = 'v3.54';"));
+                    .replace("const ONDA_VERSION = 'v3.64';", "const ONDA_VERSION = 'v3.54';"));
             } else if (url.pathname === '/manifest.webmanifest') {
-                bytes = Buffer.from(bytes.toString('utf8').replaceAll('?v=3.63', '?v=3.54'));
+                bytes = Buffer.from(bytes.toString('utf8').replaceAll('?v=3.64', '?v=3.54'));
             }
         }
         if (simulatedRelease && url.pathname === '/css/tokens.css') {
-            const tag = simulatedRelease === 'v3.54' ? 'v3.54' : 'v3.63';
+            const tag = simulatedRelease === 'v3.54' ? 'v3.54' : 'v3.64';
             bytes = Buffer.concat([bytes, Buffer.from('\n/* __onda_test_deployed_asset_' + tag + '__ */')]);
         }
         response.writeHead(200, {
@@ -129,6 +129,8 @@ async function cachedAudioCount(page) {
     });
 }
 async function expectLoaded(page, baseUrl) {
+    page.on('pageerror',error=>console.error('ONDA PAGE ERROR:',error.stack||error.message));
+    page.on('console',message=>{if(message.type()==='error')console.error('ONDA CONSOLE ERROR:',message.text());});
     await page.goto(baseUrl, { waitUntil: 'load', timeout: 20000 });
     await page.waitForFunction(() => Boolean(
         document.documentElement.dataset.ondaVersion &&
@@ -150,6 +152,29 @@ async function chooseFreshLocalSession(page) {
     assert.equal(await page.locator('#modal-startup-recovery').isVisible(), false);
     assert.equal(await page.locator('#onda-cloud-modal-overlay.open').count(), 0);
     assert.equal(await page.locator('#modal-overlay.is-open').count(), 0);
+}
+async function engineSwitchSmoke(browser,baseUrl) {
+    const context=await browser.newContext({viewport:{width:393,height:851},isMobile:true,hasTouch:true,serviceWorkers:'block'});
+    const page=await context.newPage();
+    page.on('pageerror',error=>console.error('ENGINE SWITCH PAGE ERROR:',error.stack||error.message));
+    try {
+        await page.goto(baseUrl,{waitUntil:'load'});
+        await page.locator('#btn-toggle-advanced').click();
+        await page.locator('[data-settings-tab="audio"]').click();
+        assert.equal(await page.locator('#onda-apply-background-mode').getAttribute('data-engine-bound'),'true','actual engine binding must exist');
+        await page.waitForFunction(()=>!libraryRestorePending);
+        for(const mode of ['visual','native']){
+            await page.locator('#onda-background-mode').selectOption(mode);
+            await Promise.all([page.waitForNavigation({waitUntil:'load'}),page.locator('#onda-apply-background-mode').tap()]);
+            await page.waitForFunction(mode=>document.documentElement.dataset.ondaPlaybackEngine===mode,mode);
+            assert.equal(await page.locator('#onda-background-mode').inputValue(),mode);
+            assert.match(await page.locator('#onda-apply-background-mode').innerText(),/Engine switched successfully/);
+            assert.equal(await page.locator('#settings-popup').isVisible(),true);
+            assert.equal(await page.evaluate(()=>localAudio.paused),true);
+            await page.waitForFunction(()=>!libraryRestorePending);
+        }
+        console.log('PASS: engine switch touch interaction, reload and verified receipt');
+    } finally {await context.close();}
 }
 async function desktopSmoke(browser, baseUrl) {
     const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, acceptDownloads: true, serviceWorkers: 'block' });
@@ -804,7 +829,7 @@ async function offlineColdStartSmoke(baseUrl) {
         context = await chromium.launchPersistentContext(profile, options);
         const page = context.pages()[0] || await context.newPage();
         const version = await expectLoaded(page, baseUrl);
-        assert.equal(version, 'v3.63', 'offline shell test must use the current app build');
+        assert.equal(version, 'v3.64', 'offline shell test must use the current app build');
         await chooseFreshLocalSession(page);
         await page.waitForFunction(async () => {
             const reg = await navigator.serviceWorker.getRegistration();
@@ -813,7 +838,7 @@ async function offlineColdStartSmoke(baseUrl) {
         }, undefined, { timeout: 25000 });
         const shell = await page.evaluate(async () => {
             const names = await caches.keys();
-            const cache = await caches.open('onda-static-shell-v3.63');
+            const cache = await caches.open('onda-static-shell-v3.64');
             const stored = await cache.keys();
             return {
                 names, stored: stored.map(request => request.url),
@@ -824,7 +849,7 @@ async function offlineColdStartSmoke(baseUrl) {
         assert.ok(shell.stored.some(url => url.endsWith('/index.html')));
         assert.ok(shell.stored.some(url => /\/js\/app-core\.js\?v=3\.55$/.test(url)));
         assert.ok(shell.stored.some(url => /\/css\/responsive\.css\?v=3\.55$/.test(url)));
-        assert.ok(shell.stored.some(url => url.endsWith('/onda-midi.js?v=3.63')));
+        assert.ok(shell.stored.some(url => url.endsWith('/onda-midi.js?v=3.64')));
         assert.ok(shell.stored.length >= 25, 'the entire static app shell must be cached');
         assert.ok(shell.controller.endsWith('/onda-sw.js'));
         assert.ok(shell.stored.every(url => !/audioFiles|\.wav|netlify\/functions|library\.json/i.test(url)),
@@ -871,7 +896,7 @@ async function offlineColdStartSmoke(baseUrl) {
         const offlinePage = context.pages()[0] || await context.newPage();
         await offlinePage.goto(baseUrl, { waitUntil: 'load', timeout: 20000 });
         await offlinePage.waitForFunction(() =>
-            document.documentElement.dataset.ondaVersion === 'v3.63' &&
+            document.documentElement.dataset.ondaVersion === 'v3.64' &&
             Boolean(window.OndaQuickPlay?.getActiveAudio) &&
             Boolean(window.OndaFileHandles?.readFile),
         undefined, { timeout: 18000 });
@@ -909,7 +934,7 @@ async function offlineColdStartSmoke(baseUrl) {
         assert.equal(unsupported.loaded, false,
             'offline service worker must never fabricate a response for unknown JSON/cloud requests');
         const after = await offlinePage.evaluate(async () => {
-            const cache = await caches.open('onda-static-shell-v3.63');
+            const cache = await caches.open('onda-static-shell-v3.64');
             return (await cache.keys()).map(request => request.url);
         });
         assert.deepEqual(after, shell.stored, 'offline playback must not add media to static shell cache');
@@ -991,10 +1016,10 @@ async function serviceWorkerUpgradeSmoke(baseUrl) {
         assert.match(previousEntry, /js\/app-core\.js\?v=3\.54/,
             'pinned old worker must cache old HTML with matching old asset query strings');
 
-        // Simulate a partial deployment: the UPDATED v3.63 worker is available,
+        // Simulate a partial deployment: the UPDATED v3.64 worker is available,
         // but one REQUIRED new asset is a 503. Installation must fail without
         // removing the older offline shell or unrelated Cache Storage.
-        simulatedRelease = 'v3.63-failing';
+        simulatedRelease = 'v3.64-failing';
         await page.evaluate(async () => {
             window.__ondaUpgradeState = 'waiting';
             const reg = await navigator.serviceWorker.getRegistration();
@@ -1042,9 +1067,9 @@ async function serviceWorkerUpgradeSmoke(baseUrl) {
         // The server deployment is now complete. The real new worker must
         // INSTALL but WAIT while the v3.54 page still exists. Keep both shell
         // generations until that playback tab closes; never force takeover.
-        // After the browser exits, new v3.63 activates and removes only v3.54.
+        // After the browser exits, new v3.64 activates and removes only v3.54.
         await context.setOffline(false);
-        simulatedRelease = 'v3.63';
+        simulatedRelease = 'v3.64';
         page = recoveredPage;
         await page.evaluate(async () => {
             const reg = await navigator.serviceWorker.getRegistration();
@@ -1054,9 +1079,9 @@ async function serviceWorkerUpgradeSmoke(baseUrl) {
             const reg = await navigator.serviceWorker.getRegistration();
             const names = await caches.keys();
             if (reg?.waiting?.state !== 'installed' ||
-                !names.includes('onda-staged-shell-v3.63') ||
+                !names.includes('onda-staged-shell-v3.64') ||
                 !names.includes('onda-static-shell-v3.54')) return false;
-            const cache = await caches.open('onda-staged-shell-v3.63');
+            const cache = await caches.open('onda-staged-shell-v3.64');
             const entries = (await cache.keys()).map(request => request.url);
             return entries.length >= 25 &&
                 entries.some(url => /\/js\/app-core\.js\?v=3\.55$/.test(url));
@@ -1082,11 +1107,11 @@ async function serviceWorkerUpgradeSmoke(baseUrl) {
 
         await page.reload({ waitUntil: 'load' });
         await page.waitForFunction(() =>
-            document.documentElement.dataset.ondaVersion === 'v3.63' &&
+            document.documentElement.dataset.ondaVersion === 'v3.64' &&
             Boolean(window.OndaMediaSession?.refresh),
         undefined, { timeout: 15000 });
         const tokens = await page.evaluate(async () => {
-            const response = await fetch('./css/tokens.css?v=3.63');
+            const response = await fetch('./css/tokens.css?v=3.64');
             return response.text();
         });
         assert.match(tokens, /__onda_test_deployed_asset_v3\.55__/,
@@ -1101,9 +1126,9 @@ async function serviceWorkerUpgradeSmoke(baseUrl) {
             return audio?.src.startsWith('blob:') && !audio.paused && audio.currentTime > 0.12;
         }, undefined, { timeout: 15000 });
         assert.equal(await cachedAudioCount(page), mediaCount);
-        console.log('upgrade: online v3.63 HTML uses new versioned CSS while old worker is waiting');
+        console.log('upgrade: online v3.64 HTML uses new versioned CSS while old worker is waiting');
 
-        // One final real browser PROCESS restart while offline on v3.63.
+        // One final real browser PROCESS restart while offline on v3.64.
         await context.close();
         context = null;
         context = await chromium.launchPersistentContext(profile, options);
@@ -1113,9 +1138,9 @@ async function serviceWorkerUpgradeSmoke(baseUrl) {
         await offlinePage.waitForFunction(async () => {
             const reg = await navigator.serviceWorker.getRegistration();
             const names = await caches.keys();
-            return document.documentElement.dataset.ondaVersion === 'v3.63' &&
+            return document.documentElement.dataset.ondaVersion === 'v3.64' &&
                 reg?.active?.state === 'activated' &&
-                names.includes('onda-static-shell-v3.63') &&
+                names.includes('onda-static-shell-v3.64') &&
                 !names.includes('onda-static-shell-v3.54');
         }, undefined, { timeout: 25000 });
         assert.equal(await cachedAudioCount(offlinePage), mediaCount);
@@ -1126,8 +1151,8 @@ async function serviceWorkerUpgradeSmoke(baseUrl) {
             return { names, protectedText: cachedText ? await cachedText.text() : '' };
         });
         assert.deepEqual(offline.names.filter(name => name.startsWith('onda-static-shell-')),
-            ['onda-static-shell-v3.63']);
-        assert.ok(!offline.names.includes('onda-staged-shell-v3.63'),
+            ['onda-static-shell-v3.64']);
+        assert.ok(!offline.names.includes('onda-staged-shell-v3.64'),
             'fully promoted upgrade must discard its staging cache');
         assert.equal(offline.protectedText, 'keep this data intact');
         await offlinePage.locator('#btn-database-engine').click();
@@ -1140,7 +1165,7 @@ async function serviceWorkerUpgradeSmoke(baseUrl) {
             return audio?.src.startsWith('blob:') && !audio.paused && audio.currentTime > 0.1;
         }, undefined, { timeout: 15000 });
         assert.equal(await cachedAudioCount(offlinePage), mediaCount);
-        console.log('upgrade: new v3.63 shell and music survive full Chrome restart with network OFF');
+        console.log('upgrade: new v3.64 shell and music survive full Chrome restart with network OFF');
     } finally {
         await context?.close();
         simulatedRelease = null;
@@ -1446,7 +1471,7 @@ async function mobileSmoke(browser, baseUrl) {
         assert.deepEqual(afterMerge.playlists['QA duplicate playlist'].trackIds,[kept.id]);
         assert.equal(await cachedAudioCount(page),cacheBeforeMerge,'no audio cache deletion');
         await page.reload({waitUntil:'load'});
-        await page.waitForFunction(()=>document.documentElement.dataset.ondaVersion==='v3.63');
+        await page.waitForFunction(()=>document.documentElement.dataset.ondaVersion==='v3.64');
         await page.waitForFunction(()=>Object.keys(JSON.parse(localStorage.getItem('ondaActiveLibraryV1')).library.tracks).length===7);
         console.log('duplicate review merges exact matches, preserves playlist membership and cache, survives restart');
         assert.equal(await page.evaluate(()=>document.documentElement.dataset.ondaPlaybackEngine),'native');
@@ -1566,6 +1591,7 @@ try {
         args: ['--no-sandbox', '--disable-dev-shm-usage', '--autoplay-policy=no-user-gesture-required']
     });
     const baseUrl = 'http://127.0.0.1:' + port + '/';
+    await engineSwitchSmoke(browser,baseUrl);
     await desktopSmoke(browser, baseUrl);
     await missingMediaReconnectSmoke(browser, baseUrl);
     await rememberedHandlePermissionSmoke(browser, baseUrl);
