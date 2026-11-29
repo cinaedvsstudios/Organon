@@ -84,6 +84,10 @@ async function runPlaybackSpecification(source) {
     check((await empty.restoreLastPlayedTrack()).status==='empty'&&empty.state().plays===0&&empty.state().notices.length===1,'empty offline library surfaces actionable failure');
     const staleStartup=makeStartup({last:'a'},['a']);const pendingStartup=staleStartup.prepareStartupCandidate();staleStartup.clear();staleStartup.resolveLibrary();
     check((await pendingStartup).status==='stale'&&staleStartup.state().commits.length===0,'explicit clear invalidates pending startup preparation');
+    const advance=section("        async function advanceAfterEnd(", "        function handleTrackEnded(");
+    const skipEnv=new Function(`const activeAudio={ended:true};let currentTrackIndex=2,playlistTracks=[0,1,2],isShuffle=true,isRepeatAll=true,shuffleQueue=[0],shuffleSignature='sig';const attempts=[];let stopped=false;const getPlaylistSignature=()=>'sig';function resetShuffleQueue(){shuffleQueue=[0,1]};async function switchTrack(i){attempts.push(i);return {status:i===1?'ready':'missing'}};function stopAtPlaylistEnd(){stopped=true};`+advance+`return {run:()=>advanceAfterEnd(activeAudio),state:()=>({attempts,stopped})};`)();
+    await skipEnv.run();
+    check(JSON.stringify(skipEnv.state().attempts)==='[0,1]'&&!skipEnv.state().stopped,'shuffle repeat-all skips missing target without retrying already attempted index');
     return results;
 }
 test('Onda playback specification isolated source transitions', async()=>{const source=await readFile(new URL('../js/app-core.js',import.meta.url),'utf8');const passed=await runPlaybackSpecification(source);for(const item of passed)console.log('PASS '+item);});
