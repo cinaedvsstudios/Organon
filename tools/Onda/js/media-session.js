@@ -100,7 +100,7 @@
     function syncPlaybackState() {
         const audio = getActiveAudioElement();
         try {
-            navigator.mediaSession.playbackState = audio && !audio.paused ? 'playing' : 'paused';
+            navigator.mediaSession.playbackState = !currentFile && !window.OndaQuickPlay?.getActiveAudio?.() ? 'none' : audio && !audio.paused ? 'playing' : 'paused';
         } catch (error) {}
     }
 
@@ -222,7 +222,7 @@
             pauseFromSystem();
             const audio = getActiveAudioElement();
             if (audio) {
-                try { audio.currentTime = 0; } catch (error) {}
+                try { audio.currentTime = 0; checkpointPlaybackPosition(true); } catch (error) {}
             }
             syncPosition();
         },
