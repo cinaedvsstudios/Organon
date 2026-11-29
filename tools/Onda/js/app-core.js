@@ -201,6 +201,10 @@
         const HISTORY_STORAGE_KEY = "ondaTrackHistoryV1";
         let recentTrackIds = loadRecentTrackIds();
         const LAST_POSITION_KEY = 'ondaLastPositionV1';
+        const PLAYBACK_QUEUE_KEY = 'ondaPlaybackQueueV1';
+        function checkpointPlaybackQueue() {
+            try { localStorage.setItem(PLAYBACK_QUEUE_KEY, JSON.stringify({ ids: playlistTracks.map(getTrackId).filter(Boolean), playlist: currentPlaybackPlaylistName || null })); } catch (_) {}
+        }
         let pendingResumePosition = null;
         let lastPositionCheckpoint = 0;
         function checkpointPlaybackPosition(force = false) {
@@ -3060,6 +3064,7 @@
                     return false;
                 }
 
+                if (!libraryRestorePending) checkpointPlaybackQueue();
                 const payload = buildActiveLibraryAutosavePayload(reason);
                 const payloadText = JSON.stringify(payload);
                 lastActiveLibrarySavePayload = payload;
@@ -4304,7 +4309,7 @@
                 const art=document.getElementById('now-playing-art');if(art)art.textContent='NO IMAGE';
                 tagsBar.replaceChildren();tagsBar.classList.remove('is-open');
                 seekBar.value=0;seekBar.max=0;timeCurrent.textContent='0:00';timeTotal.textContent='0:00';miniMetaSize.textContent='0M';
-                try{localStorage.removeItem(LAST_POSITION_KEY);localStorage.removeItem(LAST_PLAYED_TRACK_KEY);localStorage.removeItem(LAST_PLAYED_PLAYLIST_KEY);}catch(_){}
+                try{localStorage.removeItem(LAST_POSITION_KEY);localStorage.removeItem(LAST_PLAYED_TRACK_KEY);localStorage.setItem(PLAYBACK_QUEUE_KEY, JSON.stringify({ids:[],playlist:null}));localStorage.removeItem(LAST_PLAYED_PLAYLIST_KEY);}catch(_){}
                 window.OndaMediaSession?.refresh?.();
             }
             playlistTracks=retained?[retained]:[];
@@ -4674,6 +4679,7 @@
             if (!currentFile || !currentFile.name || !virtualLibrary[currentFile.name]) return;
             try {
                 localStorage.setItem(LAST_PLAYED_TRACK_KEY, currentFile.name);
+                checkpointPlaybackQueue();
                 const playlistName = getCurrentPlaybackPlaylistName();
                 if (playlistName) localStorage.setItem(LAST_PLAYED_PLAYLIST_KEY, playlistName);
                 else localStorage.removeItem(LAST_PLAYED_PLAYLIST_KEY);
@@ -4691,7 +4697,15 @@
                 await persistentLibraryReady;
                 if (generation !== trackLoadRequestId || currentFile) return false;
                 let lastId;
-                try { lastId = localStorage.getItem(LAST_PLAYED_TRACK_KEY); } catch (_) {}
+                try {
+                    lastId = localStorage.getItem(LAST_PLAYED_TRACK_KEY);
+                    const saved = JSON.parse(localStorage.getItem(PLAYBACK_QUEUE_KEY) || 'null');
+                    if (Array.isArray(saved?.ids)) {
+                        playlistTracks = saved.ids.filter(id => typeof id === 'string' && virtualLibrary[id]).map(id => createPlayableTrackFromMeta(virtualLibrary[id]));
+                        currentPlaybackPlaylistName = typeof saved.playlist === 'string' && playlists[saved.playlist] ? saved.playlist : null;
+                        if (isShuffle) resetShuffleQueue(-1);
+                    }
+                } catch (_) {}
                 const fallbackIds = [...new Set([...playlistTracks.map(getTrackId), ...Object.keys(virtualLibrary)])];
                 const ids = [...new Set([lastId, ...(isShuffle ? shuffleIndexes(fallbackIds) : fallbackIds)])].filter(id => id && virtualLibrary[id]);
                 for (const id of ids) {
@@ -7721,6 +7735,7 @@
             syncScreenWakeLock();
             if (document.visibilityState === 'hidden') {
                 checkpointPlaybackPosition(true);
+                if (!libraryRestorePending && currentFile) checkpointPlaybackQueue();
                 stopVisualizerFrames(); // Audio and lock-screen controls continue.
                 window.OndaMediaSession?.refresh?.();
                 saveLocalUiStateCheckpoint('visibility-hidden');
