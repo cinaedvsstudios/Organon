@@ -57,6 +57,7 @@
     function stopPreview(message = '', forgetFile = false) {
         playbackGeneration += 1;
         previewActive = false;
+        window.OndaPlaybackTrace?.record?.('app-preview-stop', previewAudio);
         previewAudio.pause();
         previewAudio.removeAttribute('src');
         // A removed src cannot start playing again by accident.
@@ -88,6 +89,7 @@
         try {
             previewUrl = URL.createObjectURL(file);
             previewAudio.src = previewUrl;
+            window.OndaPlaybackTrace?.record?.('app-preview-source-commit', previewAudio);
         } catch (_) {
             stopPreview('Could not open this file for temporary playback.');
             bridge?.notify?.('Unable to preview that file. Try normal Add Files or another format.');
@@ -197,6 +199,7 @@
     bridge?.onMainPlayback?.(() => {
         if (previewActive) stopPreview('Main player resumed. Replay or add this temporary file.');
     });
+    for (const event of ['play','playing','pause','waiting','stalled','suspend','error','emptied','ended']) previewAudio.addEventListener(event, () => window.OndaPlaybackTrace?.record?.(event, previewAudio));
     window.addEventListener('pagehide', () => {
         stopPreview('', true);
     });
@@ -216,7 +219,7 @@
             p?.catch?.(() => showStatus('Could not resume preview. Use Replay to try again.'));
         },
         pause: () => {
-            if (previewActive) previewAudio.pause();
+            if (previewActive) { window.OndaPlaybackTrace?.record?.('app-preview-pause', previewAudio); previewAudio.pause(); }
         },
         stop: () => stopPreview('Preview stopped. Replay or add this temporary file.'),
         stopForMainPlayback: () => {
