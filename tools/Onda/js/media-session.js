@@ -67,7 +67,7 @@
     function syncMetadata(force = false) {
         const meta = getCurrentTrackMeta();
         if (!meta) {
-            if(lastMetadataKey){lastMetadataKey='';try{navigator.mediaSession.metadata=null;navigator.mediaSession.setPositionState?.();}catch(_){}}
+            if(lastMetadataKey && !currentFile && !window.OndaQuickPlay?.getActiveAudio?.()){lastMetadataKey='';try{navigator.mediaSession.metadata=null;navigator.mediaSession.setPositionState?.();}catch(_){}}
             return;
         }
         const key = metadataKey(meta);
@@ -114,7 +114,7 @@
         if (!audio || typeof audio.addEventListener !== 'function' || boundAudio.has(audio)) return;
         boundAudio.add(audio);
         audio.setAttribute?.('playsinline', '');
-        ['play', 'pause', 'loadedmetadata', 'durationchange', 'ratechange', 'seeked'].forEach((eventName) => {
+        ['play', 'playing', 'pause', 'ended', 'error', 'emptied', 'loadedmetadata', 'durationchange', 'ratechange', 'seeked'].forEach((eventName) => {
             audio.addEventListener(eventName, () => {
                 if (audio !== getActiveAudioElement()) return;
                 syncMetadata();
@@ -244,7 +244,7 @@
 
     document.addEventListener('visibilitychange', () => {
         // Deliberately do not pause when hidden. On return, refresh WebAudio if Chrome suspended it.
-        try { const audio=getActiveAudioElement(); if(audio&&!audio.paused&&audioCtx&&['suspended','interrupted'].includes(audioCtx.state))audioCtx.resume().catch(()=>{}); } catch(error) {}
+        try { const audio=getActiveAudioElement(); if(document.visibilityState==='visible'&&!nativeLocalPlayback&&audio===localAudio&&!audio.paused&&audioCtx&&['suspended','interrupted'].includes(audioCtx.state))audioCtx.resume().catch(()=>{}); } catch(error) {}
         bindCurrentAudio();
     });
 
