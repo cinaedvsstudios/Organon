@@ -2545,3 +2545,11 @@ body button[data-onda-action="clearqueue"]{--onda-action-color:#f29b9b;--onda-ac
 .onda-clear-queue-actions{flex-wrap:wrap;}
 .onda-clear-queue-actions button{min-height:42px;}
 @media(max-width:480px){#tab-library[data-playback-view="queue"] #now-playing-playlist-panel .onda-current-queue-tools{gap:3px;flex-wrap:wrap;max-width:144px;}#tab-library[data-playback-view="queue"] #now-playing-playlist-panel .onda-current-queue-tools .btn-pill{width:40px!important;height:40px!important;min-width:40px!important;min-height:40px!important;flex:0 0 40px!important;}}
+
+/* Queue UAT-PLAY-006: never clip or hide the shared More control; keep all menu choices reachable. */
+body #tab-library[data-playback-view="queue"] .now-playing-queue-row .btn-onda-track-more {
+  display:inline-flex !important; visibility:visible; flex-shrink:0; align-items:center; justify-content:center;
+}
+#modal-track-actions .modal-body { max-height:60dvh; overflow-y:auto; overscroll-behavior:contain; }
+#modal-track-actions #onda-track-action-list { min-width:0; width:100%; }
+#modal-track-actions .onda-track-menu-action { width:100%; white-space:normal; overflow-wrap:anywhere; }
