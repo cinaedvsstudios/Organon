@@ -3619,11 +3619,19 @@
             const seen = new Set([currentTrackIndex]);
             let cursor = currentTrackIndex;
             while (audioObject === activeAudio && seen.size <= playlistTracks.length) {
-                const index = isShuffle ? peekNextTrackIndex() : (cursor + 1 < playlistTracks.length ? cursor + 1 : isRepeatAll ? 0 : -1);
+                let index;
+                if (isShuffle) {
+                    if (shuffleSignature !== getPlaylistSignature()) resetShuffleQueue(currentTrackIndex);
+                    index = shuffleQueue.find(i => i >= 0 && i < playlistTracks.length && !seen.has(i)) ?? -1;
+                    if (index < 0 && isRepeatAll) {
+                        resetShuffleQueue(currentTrackIndex);
+                        index = shuffleQueue.find(i => !seen.has(i)) ?? -1;
+                    }
+                } else index = cursor + 1 < playlistTracks.length ? cursor + 1 : isRepeatAll ? 0 : -1;
                 cursor = index;
                 if (index < 0 || seen.has(index)) break;
                 seen.add(index);
-                const result = await switchTrack(index);
+                const result = await switchTrack(index, {quiet:true});
                 if (result?.status === 'ready' || result?.status === 'blocked' || result?.status === 'stale') return;
                 if (isShuffle) shuffleQueue = shuffleQueue.filter(i => i !== index);
             }
@@ -4183,7 +4191,7 @@
             try {
                 const prepared = await prepareTrack(file, generation, prefetch);
                 if (prepared.status !== 'ready') {
-                    if (prepared.status === 'missing') showToast('Saved audio unavailable. Tap Reconnect to choose the file again.');
+                    if (prepared.status === 'missing' && !options.quiet) showToast('Saved audio unavailable. Tap Reconnect to choose the file again.');
                     finish?.({ failedCount: 1 }); return prepared;
                 }
                 const result = await commitPreparedTrack(prepared, options);
