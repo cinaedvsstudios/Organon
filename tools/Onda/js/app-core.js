@@ -78,9 +78,24 @@
         let visualizerLayers = loadActiveVisualizerStack();
         let savedVisualizerPresets = loadVisualizerPresets();
 
-        let isRepeatOne = false;
-        let isRepeatAll = false;
-        let isShuffle = false;
+        const PLAYBACK_MODES_KEY = 'ondaPlaybackModesV1';
+        function readPlaybackModes() {
+            try {
+                const p = JSON.parse(localStorage.getItem(PLAYBACK_MODES_KEY) || '{}');
+                return { shuffle: p?.shuffle === true, repeat: ['off','one','all'].includes(p?.repeat) ? p.repeat : 'off' };
+            } catch (_) { return { shuffle: false, repeat: 'off' }; }
+        }
+        const savedPlaybackModes = readPlaybackModes();
+        let isRepeatOne = savedPlaybackModes.repeat === 'one';
+        let isRepeatAll = savedPlaybackModes.repeat === 'all';
+        let isShuffle = savedPlaybackModes.shuffle;
+        function persistPlaybackModes() {
+            try {
+                localStorage.setItem(PLAYBACK_MODES_KEY, JSON.stringify({
+                    shuffle: isShuffle, repeat: isRepeatOne ? 'one' : isRepeatAll ? 'all' : 'off'
+                }));
+            } catch (_) { /* storage failure must not interrupt playback */ }
+        }
         let shuffleQueue = [];
         let shuffleSignature = '';
         let durationScanRunning = false;
@@ -3456,6 +3471,7 @@
             const nextMode = mode === currentMode ? 'off' : mode;
             isRepeatOne = nextMode === 'one';
             isRepeatAll = nextMode === 'all';
+            persistPlaybackModes();
             syncPlaybackModeButtons();
             updateNowPlayingPlaylistPanel();
         }
@@ -3467,6 +3483,7 @@
                 shuffleQueue = [];
                 shuffleSignature = '';
             }
+            persistPlaybackModes();
             syncPlaybackModeButtons();
             updateNowPlayingPlaylistPanel();
         }
