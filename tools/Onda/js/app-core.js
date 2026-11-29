@@ -4598,16 +4598,38 @@
                 localStorage.setItem(LAST_PLAYED_TRACK_KEY, currentFile.name);
                 const playlistName = getCurrentPlaybackPlaylistName();
                 if (playlistName) localStorage.setItem(LAST_PLAYED_PLAYLIST_KEY, playlistName);
+                else localStorage.removeItem(LAST_PLAYED_PLAYLIST_KEY);
             } catch (err) {
                 console.warn('Could not save last played track:', err);
             }
         }
 
-        function restoreLastPlayedTrack() {
-            const lastId = localStorage.getItem(LAST_PLAYED_TRACK_KEY);
-            if (!lastId || !virtualLibrary[lastId]) return false;
-            addTrackToQueueFromLibrary(lastId, true);
-            return true;
+        let startupPlayPending = false;
+        async function restoreLastPlayedTrack() {
+            if (startupPlayPending) return false;
+            startupPlayPending = true;
+            const generation = trackLoadRequestId;
+            try {
+                await persistentLibraryReady;
+                if (generation !== trackLoadRequestId || currentFile) return false;
+                let lastId;
+                try { lastId = localStorage.getItem(LAST_PLAYED_TRACK_KEY); } catch (_) {}
+                const ids = [...new Set([lastId, ...playlistTracks.map(getTrackId), ...Object.keys(virtualLibrary)])].filter(id => id && virtualLibrary[id]);
+                for (const id of ids) {
+                    const meta = virtualLibrary[id];
+                    if (meta.streamUrl) continue;
+                    const blob = meta.blobFile || await hydrateLocalAudioBlob(id);
+                    if (generation !== trackLoadRequestId || currentFile) return false;
+                    if (!blob) continue;
+                    addTrackToQueueFromLibrary(id, true);
+                    return true;
+                }
+                showToast('No saved local audio available. Select or reconnect a track.');
+                return false;
+            } catch (_) {
+                showToast('Could not restore playback. Select a track to retry.');
+                return false;
+            } finally { startupPlayPending = false; }
         }
 
         // --- 4. PLAYBACK TRANSPORT DECKS CONTROLS ---
