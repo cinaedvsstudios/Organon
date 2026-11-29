@@ -3486,6 +3486,7 @@
             isRepeatOne = nextMode === 'one';
             isRepeatAll = nextMode === 'all';
             persistPlaybackModes();
+            prefetchNextLocalTrack();
             syncPlaybackModeButtons();
             updateNowPlayingPlaylistPanel();
         }
@@ -3512,6 +3513,25 @@
             pauseAudio();
             if (!audioObject) return;
             if (Number.isFinite(audioObject.duration)) audioObject.currentTime = audioObject.duration;
+        }
+
+        let nextPrefetch = null;
+        function prefetchNextLocalTrack() {
+            if (isRepeatOne || activeAudio !== localAudio || !currentFile) return;
+            const index = isShuffle
+                ? (shuffleSignature === getPlaylistSignature() ? shuffleQueue.find(i => i !== currentTrackIndex && i < playlistTracks.length) : undefined)
+                : (currentTrackIndex + 1 < playlistTracks.length ? currentTrackIndex + 1 : isRepeatAll ? 0 : undefined);
+            if (index === undefined || index === currentTrackIndex) return;
+            const id = getTrackId(playlistTracks[index]);
+            const meta = virtualLibrary[id];
+            if (!meta || meta.blobFile || meta.streamUrl || meta.sourceType !== 'local' || nextPrefetch) return;
+            const request = { id, generation: trackLoadRequestId };
+            nextPrefetch = request;
+            // Read only the existing cached blob; never prompt for a file or mutate the queue.
+            idbGetAudioFile(id).then(record => {
+                const blob = record?.file || record?.blob;
+                if (request.generation === trackLoadRequestId && virtualLibrary[id] === meta && blob && typeof blob.arrayBuffer === 'function') meta.blobFile = blob;
+            }).catch(() => {}).finally(() => { if (nextPrefetch === request) nextPrefetch = null; });
         }
 
         function handleTrackEnded(audioObject) {
@@ -4024,7 +4044,8 @@
                 file.blobFile = prepared;
             }
             tracePlayback('app-source-commit');
-            const previousLocalUrl = localAudio.src;
+            if (pendingResumePosition && pendingResumePosition.id !== key) pendingResumePosition = null;
+            const previousLocalUrl = localAudio.src || '';
             if (window.OndaMidi) window.OndaMidi.stopForTrackChange();
             if (!isLocal) {
                 localAudio.pause();
@@ -4699,6 +4720,7 @@
             window.OndaMediaSession?.refresh?.();
 
             try {
+                tracePlayback('app-play', requestedAudio);
                 const playbackStarted = requestedAudio.play();
                 await Promise.all([engineReady, playbackStarted]);
                 window.OndaMediaSession?.refresh?.();
@@ -4708,6 +4730,7 @@
                 btnPlay.classList.add('active-state');
                 startVisualizer();
                 finishPlayResponse?.({ trackCount: 1 });
+                prefetchNextLocalTrack();
                 syncScreenWakeLock();
             } catch (err) {
                 if (requestedAudio !== activeAudio || requestId !== trackLoadRequestId || err?.name === 'AbortError') return;
