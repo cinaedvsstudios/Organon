@@ -116,7 +116,7 @@
         const durationScanAttempted = new WeakSet();
         let marqueeFrame = 0;
         let marqueeResizeTimer = 0;
-        const ONDA_VERSION = 'v3.61';
+        const ONDA_VERSION = 'v3.62';
         const ONDA_BUILD_ID = 'uat-20261129-r2';
         let playbackBuildStatus = {page:ONDA_VERSION, buildId:ONDA_BUILD_ID, engine:nativeLocalPlayback?'native':'visual', worker:'unreported', pending:'unknown'};
         const DESKTOP_MODE_KEY = 'ondaForceDesktopModeV1';
@@ -2571,7 +2571,7 @@
             const settings = data.settings || {};
             if (settings.libraryName && libraryNameInput) libraryNameInput.value = settings.libraryName;
 
-            if(['auto','native','visual'].includes(settings.playbackEngine)){try{localStorage.setItem(PLAYBACK_ENGINE_KEY,settings.playbackEngine);}catch(_){}refreshPlaybackEngineSetting();}
+            if(['auto','native','visual'].includes(settings.playbackEngine)){try{localStorage.setItem(PLAYBACK_ENGINE_KEY,settings.playbackEngine);}catch(_){}refreshPlaybackEngineSetting(true);}
             if(typeof settings.keepScreenAwake==='boolean')setScreenWakePreference(settings.keepScreenAwake);
             if (typeof settings.volumeBoost !== 'undefined' && volSlider) {
                 const val = Math.max(0, Math.min(2, parseFloat(settings.volumeBoost) || 1));
@@ -7531,10 +7531,47 @@
             try{localStorage.setItem(SCREEN_WAKE_KEY,keepScreenAwake?'1':'0');}catch(_){}
             refreshWakeStatus();syncScreenWakeLock();
         }
-        function refreshPlaybackEngineSetting(){
-            const select=document.getElementById('onda-background-mode'),status=document.getElementById('onda-background-mode-status');
-            if(select)select.value=readPlaybackEnginePreference();
-            if(status)status.textContent=(nativeLocalPlayback?'Active: native audio.':'Active: full visualiser engine.')+(readPlaybackEnginePreference()!==initialPlaybackEngine?' Reopen Onda to apply.':'');
+        let playbackEngineSwitchPending = false;
+        function refreshPlaybackEngineChoice(resetSelection = false) {
+            const select=document.getElementById('onda-background-mode'),status=document.getElementById('onda-background-mode-status'),button=document.getElementById('onda-apply-background-mode');
+            if (select && resetSelection) select.value=readPlaybackEnginePreference();
+            const selected=select?.value || readPlaybackEnginePreference();
+            const needsSwitch=selected!==initialPlaybackEngine || selected!==readPlaybackEnginePreference();
+            if (button) button.disabled=playbackEngineSwitchPending || !needsSwitch;
+            if (select) select.disabled=playbackEngineSwitchPending;
+            if (status) status.textContent=(nativeLocalPlayback?'Active: native audio.':'Active: full visualiser engine.')+(playbackEngineSwitchPending?' Saving and switching…':needsSwitch?' Press Save & switch engine to apply.':'');
+        }
+        async function applyPlaybackEngineChoice() {
+            if (playbackEngineSwitchPending) return;
+            const selected=document.getElementById('onda-background-mode')?.value;
+            if (!['auto','native','visual'].includes(selected)) return;
+            if (selected===initialPlaybackEngine && selected===readPlaybackEnginePreference()) return;
+            if (libraryRestorePending) { showToast('Library is still loading. Try again when ready.'); return; }
+            playbackEngineSwitchPending=true;
+            refreshPlaybackEngineChoice();
+            try {
+                localStorage.setItem(PLAYBACK_ENGINE_KEY,selected);
+                if (localStorage.getItem(PLAYBACK_ENGINE_KEY)!==selected) throw new Error('Engine preference not saved');
+                window.OndaQuickPlay?.stop?.();
+                pauseAudio();
+                checkpointPlaybackQueue();
+                saveLocalUiStateCheckpoint('engine-switch');
+                if (libraryRevision!==mirroredLibraryRevision) {
+                    const saved=await flushActiveLibraryState('engine-switch-flush');
+                    if (saved!==true) throw new Error('Library save did not finish');
+                }
+                // A media element connected to WebAudio cannot be returned to native
+                // output by disconnecting its nodes. Reinitialize once, without autoplay.
+                window.location.reload();
+            } catch (error) {
+                console.warn('Could not apply playback engine:',error);
+                playbackEngineSwitchPending=false;
+                refreshPlaybackEngineChoice();
+                showToast('Could not switch engine safely. Please try again.');
+            }
+        }
+        function refreshPlaybackEngineSetting(resetSelection = false){
+            refreshPlaybackEngineChoice(resetSelection);
             const build=document.getElementById('onda-playback-build-status');
             if (build) {
                 build.textContent = 'Page '+ONDA_VERSION+' / '+ONDA_BUILD_ID+' · '+(navigator.serviceWorker?.controller?'worker controlled':'no controlling worker');
@@ -7853,8 +7890,9 @@
         window.addEventListener('pageshow',()=>syncScreenWakeLock());
         window.addEventListener('pagehide',()=>{const lock=screenWakeLock;screenWakeLock=null;if(lock&&!lock.released)lock.release().catch(()=>{});});
         document.documentElement.dataset.ondaPlaybackEngine=nativeLocalPlayback?'native':'visual';
-        refreshPlaybackEngineSetting();
-        safeBind('onda-background-mode','change',e=>{if(['auto','native','visual'].includes(e.target.value)){try{localStorage.setItem(PLAYBACK_ENGINE_KEY,e.target.value);refreshPlaybackEngineSetting();showToast('Engine saved. Reopen Onda to apply.');}catch(_){refreshPlaybackEngineSetting();}}});
+        refreshPlaybackEngineSetting(true);
+        safeBind('onda-background-mode','change',()=>refreshPlaybackEngineChoice());
+        safeBind('onda-apply-background-mode','click',()=>applyPlaybackEngineChoice());
         document.addEventListener('click', (e) => { document.querySelectorAll('.library-action-group[open]').forEach(menu => { if (!menu.contains(e.target)) menu.removeAttribute('open'); }); }, true);
 
         document.addEventListener('click',event=>{
