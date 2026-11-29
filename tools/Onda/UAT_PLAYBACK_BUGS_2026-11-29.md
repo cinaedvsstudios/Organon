@@ -312,7 +312,29 @@ Integrate pending priority with peekNextTrackIndex (3590), prefetchNextLocalTrac
 - [x] Record user feedback and precise expected behavior.
 - [x] Inspect current v3.60 queue renderer, shared action menu, scheduling, persistence and next-track logic.
 - [ ] Reproduce UI issue with Shuffle on/off and three-dot menu on served mobile build.
-- [ ] Implement UAT-PLAY-005 stable queue selection/display and tests.
-- [ ] Implement UAT-PLAY-006 FIFO priority scheduling, shared action accessibility, persistence and tests.
-- [ ] Run isolated and real-browser regressions, Android UAT; confirm no impact on background engine A/B testing.
+- [x] Implement UAT-PLAY-005 stable queue selection/display and isolated regression tests.
+- [x] Implement UAT-PLAY-006 FIFO priority scheduling, shared action accessibility, persistence and isolated regression tests.
+- [x] Run new and existing isolated playback specification assertions (32 + 29 passed), source syntax and cache alignment checks.
+- [ ] Run actual Chromium integration and Android UAT; confirm no impact on background engine A/B testing.
 Documentation only in this update; no runtime source changes, version bump or rollback. P0 remains open.
+
+
+### UAT-PLAY-005 / 006 implementation record — 29 November, v3.61
+Both queue issues implemented in source; status **IMPLEMENTED / awaiting physical-device acceptance**. The earlier reports and source audit remain historical evidence.
+
+- Stable shuffle display IDs are maintained separately from upcoming shuffle indices and saved in the queue snapshot. Explicit Play on a queue row validates its stable ID and commits its existing index; when shuffled, the remaining normal sequence is the displayed suffix. Manual selection suppresses automatic centering and the queue renderer preserves scroll where possible.
+- Play Next uses a unique, ordered pendingPlayNextIds block immediately after the current track. Repeated requests accumulate FIFO, not LIFO. Current track identity is retained while pending entries are moved, never duplicated. Priority is consulted before ordinary next/shuffle logic, except explicit Repeat One until manual Next or mode change. Pending requests are consumed on committed playback, and unavailable priority entries are skipped with bounded attempts.
+- Shuffle/reshuffle preserves pending priorities. Manual Play reanchors any remaining priority block after the selected track. Explicit removal, move-to-end, clear, playlist replacement, deletion and duplicate cleanup reconcile priority IDs. Saved queue snapshot includes pending IDs and stable shuffle display IDs; invalid/duplicate IDs are filtered on restore. Queue changes invalidate and refresh the existing bounded prefetch. The underlying playback engines, WebAudio/native selector and background lifecycle policy were not replaced.
+- Existing three-dot menu action explicitly labelled Play Next; a queue-local handler supplements the existing shared capture handler, and scoped CSS keeps the More control visible and modal choices scrollable. The exact reason the user's previous menu was missing has not been reproduced on their device.
+- Browser test coverage added for actual mobile queue selection, More menu, cumulative FIFO, shuffle priority and unchanged active source/cache. These Chromium checks were committed but not executed here.
+
+Verified commit references:
+- 4ed93f8177e62af4fd9a8dac2a3116edb81a464d: stable selection, priority queue and persisted state.
+- e8747a8432c0daaf7841a2502b5dd3bcc03d4b6a: scroll preservation, startup priority, row identity validation.
+- b2a888f729294a111a893800dfbaf77e3aa752bc: existing playback assertions updated for queue state.
+- 92e41fbad5bafb0472aacf28a4e5dc6a3a991f80: queue-priority.test.mjs, 32 isolated assertions.
+- 2969fbc75b4c1bb3b8297f9168ab0493776b3831: More/menu accessibility CSS.
+- 7c81e11e9c89fda07ba03b4542f268af1c69c16c: Chromium regression cases.
+- Candidate version incremented to v3.61 so old cached v3.60 assets are not mistaken for the queue fix. Page, runtime, manifest icons, offline shell, diagnostics and browser test versions synchronized; final browser test commit 16e3f1b3a4aff5b9e5f22544a4d27c2c02e0212a.
+
+Final current-source verification: all 32 queue assertions and 29 previous playback assertions executed and passed (61 total) in isolated JavaScript; modified JS parses; HTML/manifest assets match exact worker cache allowlist and v3.61. GitHub files retrieved for verification. This is not a successful actual Chromium or Android run; production deployment/cached worker unverified. Next: test actual device queue More/selection/FIFO in v3.61, run full browser regression suite, and continue the independent P0 native-vs-WebAudio comparison. P0 remains failed/open.
