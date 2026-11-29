@@ -252,3 +252,7 @@ Candidate remains v3.56 / uat-20261129-r2. The original A–E requirements remai
 
 ### Deviations and release decision
 The original sequence required a baseline capture and separate P0 A/B tests before combining changes. Earlier commits applied experimental fixes and bumped v3.56 before that gate. That sequence cannot be retrospectively satisfied; this remains a documented deviation, not an approved release. Do not equate 29 isolated assertions with phone acceptance. No second-element preload, forced wake lock, silent audio, OS/battery workaround or native rewrite was introduced; these remain conditional/forbidden per the original plan. Main contains candidate source; do not make further release version bump or mark P0 resolved until real-browser and physical gates pass. No user's library, cached audio or browser profile was accessed or deleted.
+
+
+## Candidate version update — 29 November 12:00 Berlin
+At user request, the current candidate is now v3.60 / uat-20261129-r2. Page, worker, manifest, diagnostics and applicable test version references updated and verified. Outstanding Chromium and physical Android acceptance gates remain open.
