@@ -3680,7 +3680,7 @@
                 if (['visibilitychange','freeze','pagehide','pause','error'].includes(event)) { try { sessionStorage.setItem('ondaPlaybackTraceSnapshotV1', JSON.stringify(playbackTrace)); } catch (_) {} }
             } catch (_) {}
         }
-        window.OndaPlaybackTrace = { read: () => playbackTrace.slice(), previous: () => { try { return JSON.parse(sessionStorage.getItem('ondaPlaybackTraceSnapshotV1') || '[]'); } catch (_) { return []; } }, clear: () => { playbackTrace.length = 0; try { sessionStorage.removeItem('ondaPlaybackTraceSnapshotV1'); } catch (_) {} }, enable: () => localStorage.setItem('ondaPlaybackTraceEnabled','1'), disable: () => localStorage.removeItem('ondaPlaybackTraceEnabled') };
+        window.OndaPlaybackTrace = { record: tracePlayback, read: () => playbackTrace.slice(), previous: () => { try { return JSON.parse(sessionStorage.getItem('ondaPlaybackTraceSnapshotV1') || '[]'); } catch (_) { return []; } }, clear: () => { playbackTrace.length = 0; try { sessionStorage.removeItem('ondaPlaybackTraceSnapshotV1'); } catch (_) {} }, enable: () => localStorage.setItem('ondaPlaybackTraceEnabled','1'), disable: () => localStorage.removeItem('ondaPlaybackTraceEnabled') };
         for (const audio of [localAudio, streamAudio]) {
             for (const event of ['play','playing','pause','waiting','stalled','suspend','error','emptied','ended']) {
                 audio.addEventListener(event, () => tracePlayback(event, audio));
@@ -4100,11 +4100,16 @@
                 if (generation !== trackLoadRequestId) return { status: 'stale' };
                 if (!blob) return { status: 'missing' };
             }
-            return { status: 'ready', file, key, meta, midi, stream, blob, generation };
+            let parsedMidi = null;
+            if (midi) {
+                try { parsedMidi = await window.OndaMidi.prepare(blob); } catch (_) { return {status:'missing'}; }
+                if (generation !== trackLoadRequestId) return {status:'stale'};
+            }
+            return { status: 'ready', file, key, meta, midi, stream, blob, parsedMidi, generation };
         }
 
         async function commitPreparedTrack(prepared, { index, autoplay = true, position = 0 }) {
-            const { file, key, meta, midi, stream, blob, generation } = prepared;
+            const { file, key, meta, midi, stream, blob, parsedMidi, generation } = prepared;
             if (generation !== trackLoadRequestId || playlistTracks[index] !== file) return { status: 'stale' };
             const target = midi ? window.OndaMidi.audio : stream ? streamAudio : localAudio;
             const outgoing = activeAudio;
@@ -4114,12 +4119,8 @@
                 outgoing.pause();
                 if (outgoing === localAudio) { localAudio.removeAttribute('src'); if (previousUrl.startsWith('blob:')) URL.revokeObjectURL(previousUrl); }
             }
-            if (outgoing === window.OndaMidi?.audio || midi) window.OndaMidi?.stopForTrackChange?.();
-            if (midi) {
-                try { await window.OndaMidi.load(blob, meta); }
-                catch (_) { tracePlayback('midi-load-error'); showToast('Could not read MIDI file.'); return { status: 'missing' }; }
-                if (generation !== trackLoadRequestId || playlistTracks[index] !== file) return { status: 'stale' };
-            }
+            if (outgoing === window.OndaMidi?.audio && !midi) { tracePlayback('app-midi-stop', outgoing); window.OndaMidi.stopForTrackChange(); }
+            if (midi) { tracePlayback('app-midi-commit', target); window.OndaMidi.commitPrepared(parsedMidi, meta); }
             activeAudio = target;
             currentTrackIndex = index;
             currentFile = file;
@@ -4131,6 +4132,7 @@
             if (isShuffle && shuffleSignature === getPlaylistSignature()) shuffleQueue = shuffleQueue.filter(i => i !== index);
             pendingResumePosition = Number.isFinite(position) && position > 0 ? { id:key, time:position } : null;
             if (stream) target.src = file.streamUrl || meta.streamUrl;
+            else if (midi && pendingResumePosition) { target.currentTime = Math.max(0, Math.min(position, Math.max(0,target.duration - 1))); pendingResumePosition = null; }
             else if (!midi) {
                 target.src = URL.createObjectURL(blob);
                 if (previousUrl.startsWith('blob:')) URL.revokeObjectURL(previousUrl);
@@ -4909,14 +4911,14 @@
         function skipToNextTrack() {
             if (!playlistTracks.length) return;
             if (currentTrackIndex < 0) {
-                if (isShuffle) { const next = takeNextShuffleIndex(isRepeatAll); switchTrack(next >= 0 ? next : 0); }
+                if (isShuffle) { const next = peekNextTrackIndex(); switchTrack(next >= 0 ? next : 0); }
                 else switchTrack(0);
                 return;
             }
             if (playlistTracks.length <= 1) return;
 
             if (isShuffle) {
-                const nextIndex = takeNextShuffleIndex(isRepeatAll);
+                const nextIndex = peekNextTrackIndex();
                 if (nextIndex >= 0) switchTrack(nextIndex);
                 return;
             }
@@ -7737,7 +7739,7 @@
         // the temporary file itself is never added to app state.
         window.OndaQuickPlayBridge = Object.freeze({
             pauseMain: () => {
-                if (currentFile && activeAudio && !activeAudio.paused) pauseAudio();
+                if (currentFile && activeAudio && !activeAudio.paused) { tracePlayback('app-quick-play-handoff'); pauseAudio(); }
             },
             addToLibrary: file => handleUploadedFiles([file]),
             addFilesToLibrary: files => handleUploadedFiles(files),
@@ -7769,10 +7771,14 @@
             }, 180);
         });
         window.addEventListener('pagehide', () => {
+            checkpointPlaybackPosition(true);
+            if (!libraryRestorePending && currentFile) checkpointPlaybackQueue();
             saveLocalUiStateCheckpoint('pagehide');
             flushActiveLibraryState('pagehide-flush');
         });
         window.addEventListener('beforeunload', () => {
+            checkpointPlaybackPosition(true);
+            if (!libraryRestorePending && currentFile) checkpointPlaybackQueue();
             saveLocalUiStateCheckpoint('beforeunload');
             flushActiveLibraryState('beforeunload-flush');
         });
