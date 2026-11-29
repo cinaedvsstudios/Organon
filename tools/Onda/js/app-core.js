@@ -3600,13 +3600,15 @@
                 if (localStorage.getItem('ondaPlaybackTraceEnabled') !== '1') return;
                 playbackTrace.push({ event, at: Date.now(), hidden: document.hidden,
                     native: nativeLocalPlayback, generation: trackLoadRequestId,
+                    engineState: audioCtx?.state || null, active: audio === activeAudio,
+                    muted: audio?.muted, volume: audio?.volume, intendedPlaying: isPlaying,
                     paused: audio?.paused, time: audio?.currentTime,
                     ready: audio?.readyState, network: audio?.networkState,
                     error: audio?.error?.code });
                 if (playbackTrace.length > 200) playbackTrace.shift();
             } catch (_) {}
         }
-        window.OndaPlaybackTrace = { read: () => playbackTrace.slice(), clear: () => { playbackTrace.length = 0; } };
+        window.OndaPlaybackTrace = { read: () => playbackTrace.slice(), clear: () => { playbackTrace.length = 0; }, enable: () => localStorage.setItem('ondaPlaybackTraceEnabled','1'), disable: () => localStorage.removeItem('ondaPlaybackTraceEnabled') };
         for (const audio of [localAudio, streamAudio]) {
             for (const event of ['playing','pause','waiting','stalled','suspend','error','emptied','ended']) {
                 audio.addEventListener(event, () => tracePlayback(event, audio));
@@ -4048,10 +4050,12 @@
             const previousLocalUrl = localAudio.src || '';
             if (window.OndaMidi) window.OndaMidi.stopForTrackChange();
             if (!isLocal) {
+                tracePlayback('app-handoff-local-pause', localAudio);
                 localAudio.pause();
                 localAudio.removeAttribute('src');
                 if (previousLocalUrl.startsWith('blob:')) URL.revokeObjectURL(previousLocalUrl);
             }
+            tracePlayback('app-handoff-stream-pause', streamAudio);
             streamAudio.pause();
             currentFile = file;
             currentFile.name = key;
@@ -4688,13 +4692,15 @@
                 if (generation !== trackLoadRequestId || currentFile) return false;
                 let lastId;
                 try { lastId = localStorage.getItem(LAST_PLAYED_TRACK_KEY); } catch (_) {}
-                const ids = [...new Set([lastId, ...playlistTracks.map(getTrackId), ...Object.keys(virtualLibrary)])].filter(id => id && virtualLibrary[id]);
+                const fallbackIds = [...new Set([...playlistTracks.map(getTrackId), ...Object.keys(virtualLibrary)])];
+                const ids = [...new Set([lastId, ...(isShuffle ? shuffleIndexes(fallbackIds) : fallbackIds)])].filter(id => id && virtualLibrary[id]);
                 for (const id of ids) {
                     const meta = virtualLibrary[id];
                     if (meta.streamUrl) continue;
                     const blob = meta.blobFile || await hydrateLocalAudioBlob(id);
                     if (generation !== trackLoadRequestId || currentFile) return false;
                     if (!blob) continue;
+                    meta.blobFile = blob;
                     try { const pos = JSON.parse(localStorage.getItem(LAST_POSITION_KEY) || 'null'); pendingResumePosition = pos?.id === id && Number.isFinite(pos.time) ? pos : null; } catch (_) { pendingResumePosition = null; }
                     addTrackToQueueFromLibrary(id, true);
                     return true;
@@ -4797,7 +4803,7 @@
             clearTimeout(playButtonHoldTimeout);
             if (isHoldingPlay) {
                 activeAudio.playbackRate = preHoldSpeed;
-                if (!isPlaying) activeAudio.pause();
+                if (!isPlaying) { tracePlayback('app-hold-release'); activeAudio.pause(); }
                 isHoldingPlay = false;
                 ignoreNextPlayClick = true;
                 setTimeout(() => { ignoreNextPlayClick = false; }, 350);
@@ -5894,7 +5900,7 @@
             const rawUrl = (urlInputBox?.value || '').trim();
             if (!rawUrl) { showToast('Paste a direct audio URL first.'); return; }
             const streamUrl = convertDriveLinkToStream(rawUrl);
-            activeAudio = streamAudio; streamAudio.pause(); streamAudio.src = streamUrl;
+            tracePlayback('app-stream-preview'); activeAudio = streamAudio; streamAudio.pause(); streamAudio.src = streamUrl;
             currentFile = { name: '__preview_stream__', fileName: normaliseStreamingReferenceTitle(rawUrl, 'Direct URL Preview'), sourceType: 'stream', streamUrl };
             updateMetadataUI(); startVisualizer(); playAudio(); showToast('Previewing direct URL. Use Add to Library to save it.');
         }
