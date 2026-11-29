@@ -113,6 +113,7 @@
         let marqueeFrame = 0;
         let marqueeResizeTimer = 0;
         const ONDA_VERSION = 'v3.56';
+        const ONDA_BUILD_ID = 'uat-20261129-r2';
         const DESKTOP_MODE_KEY = 'ondaForceDesktopModeV1';
         const MOBILE_BREAKPOINT = 768;
         const mobileLayoutQuery = window.matchMedia(`(max-width: ${MOBILE_BREAKPOINT}px)`);
@@ -3657,7 +3658,7 @@
             });
 
             audioObj.addEventListener('ended', (e) => {
-                if (e.target !== activeAudio) return;
+                if (e.target !== activeAudio || !audioObj.ended) return;
                 handleTrackEnded(audioObj);
             });
         }
@@ -3672,7 +3673,7 @@
                     mediaSessionState: navigator.mediaSession?.playbackState || null,
                     wakeLock: Boolean(screenWakeLock && !screenWakeLock.released),
                     sourceType: audio === localAudio ? 'local' : audio === streamAudio ? 'stream' : audio === window.OndaMidi?.audio ? 'midi' : 'preview',
-                    muted: audio?.muted, volume: audio?.volume, intendedPlaying: playbackIntent, observedPlaying: isPlaying, sourceGeneration: committedSourceGeneration, build: '3.56',
+                    muted: audio?.muted, volume: audio?.volume, intendedPlaying: playbackIntent, observedPlaying: isPlaying, sourceGeneration: committedSourceGeneration, build: ONDA_VERSION, buildId: ONDA_BUILD_ID,
                     paused: audio?.paused, time: audio?.currentTime,
                     ready: audio?.readyState, network: audio?.networkState,
                     error: audio?.error?.code, durationMs: Number.isFinite(metrics.durationMs) ? Math.round(metrics.durationMs) : undefined, payloadChars: Number.isFinite(metrics.payloadChars) ? metrics.payloadChars : undefined });
@@ -3698,7 +3699,7 @@
 
         [localAudio, streamAudio].forEach(audioObj => {
             audioObj.addEventListener('pause', (e) => {
-                if (e.target === activeAudio) {
+                if (e.target === activeAudio && audioObj.paused) {
                     isPlaying = false;
                     btnPlay.textContent = '🧿';
                     btnPlay.classList.remove('active-state');
@@ -3706,7 +3707,7 @@
                 }
             });
             audioObj.addEventListener('play', (e) => {
-                if (e.target === activeAudio) {
+                if (e.target === activeAudio && !audioObj.paused) {
                     isPlaying = true;
                     btnPlay.textContent = '🧿';
                     btnPlay.classList.add('active-state');
@@ -4856,7 +4857,7 @@
             playButtonHoldTimeout = setTimeout(() => {
                 isHoldingPlay = true;
                 activeAudio.playbackRate = 1.5;
-                if (!isPlaying) activeAudio.play();
+                if (!isPlaying) { tracePlayback('app-hold-play'); activeAudio.play()?.catch?.(() => {}); }
                 showToast("⚡ Fast Forwarding (1.5x) ⚡");
             }, 300);
         }
@@ -7418,7 +7419,7 @@
             if(status)status.textContent=(nativeLocalPlayback?'Active: native audio.':'Active: full visualiser engine.')+(readPlaybackEnginePreference()!==initialPlaybackEngine?' Reopen Onda to apply.':'');
             const build=document.getElementById('onda-playback-build-status');
             if (build) {
-                build.textContent = 'Page '+ONDA_VERSION+' · '+(navigator.serviceWorker?.controller?'worker controlled':'no controlling worker');
+                build.textContent = 'Page '+ONDA_VERSION+' / '+ONDA_BUILD_ID+' · '+(navigator.serviceWorker?.controller?'worker controlled':'no controlling worker');
                 navigator.serviceWorker?.getRegistration?.().then(async reg => {
                     if (!reg) return;
                     const worker = navigator.serviceWorker.controller;
@@ -7429,7 +7430,7 @@
                         channel.port1.onmessage = event => {clearTimeout(timer);channel.port1.close();resolve(event.data?.build || 'unreported');};
                         worker.postMessage({type:'ONDA_BUILD_STATUS'},[channel.port2]);
                     });
-                    build.textContent = 'Page '+ONDA_VERSION+' · worker '+workerBuild+' · '+(reg.waiting?'update waiting':reg.installing?'update installing':'no pending update');
+                    build.textContent = 'Page '+ONDA_VERSION+' / '+ONDA_BUILD_ID+' · worker '+workerBuild+' · '+(reg.waiting?'update waiting':reg.installing?'update installing':'no pending update');
                 }).catch(()=>{});
             }
         }
