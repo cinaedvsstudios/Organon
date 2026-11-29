@@ -214,7 +214,9 @@
         let recentTrackIds = loadRecentTrackIds();
         const LAST_POSITION_KEY = 'ondaLastPositionV1';
         const PLAYBACK_QUEUE_KEY = 'ondaPlaybackQueueV1';
+        let playbackQueueSnapshotRestored = false;
         function checkpointPlaybackQueue() {
+            if (!playbackQueueSnapshotRestored) return;
             try {
                 if (nextPrefetch && nextPrefetch.signature !== getPlaylistSignature()) nextPrefetch = null;
                 localStorage.setItem(PLAYBACK_QUEUE_KEY, JSON.stringify({
@@ -226,6 +228,8 @@
             })); } catch (_) {}
         }
         function restorePlaybackQueueSnapshot() {
+            if (playbackQueueSnapshotRestored) return;
+            playbackQueueSnapshotRestored = true;
             try {
                 const saved = JSON.parse(localStorage.getItem(PLAYBACK_QUEUE_KEY) || 'null');
                 if (!Array.isArray(saved?.ids)) return;
@@ -3081,14 +3085,14 @@
             };
         }
 
-        async function mirrorActiveLibraryPayloadToIndexedDb(payload, payloadText, reason) {
+        async function mirrorActiveLibraryPayloadToIndexedDb(payload, payloadText, reason, revision) {
             try {
                 await serialLibraryWrite(payload);
-                recordLibrarySaveStatus({ reason, payloadText, indexedDbSaved: true });
+                if (revision === libraryRevision) recordLibrarySaveStatus({ reason, payloadText, indexedDbSaved: true });
                 return true;
             } catch (err) {
                 console.warn('Could not mirror active library to IndexedDB:', err);
-                recordLibrarySaveStatus({ reason, payloadText, indexedDbSaved: false, warning: 'IndexedDB mirror failed' });
+                if (revision === libraryRevision) recordLibrarySaveStatus({ reason, payloadText, indexedDbSaved: false, warning: 'IndexedDB mirror failed' });
                 return false;
             }
         }
@@ -3101,7 +3105,7 @@
                     return false;
                 }
 
-                if (!libraryRestorePending) checkpointPlaybackQueue();
+                if (!libraryRestorePending && playbackQueueSnapshotRestored) checkpointPlaybackQueue();
                 const payload = buildActiveLibraryAutosavePayload(reason);
                 const serializationStart = performance.now();
                 const payloadText = JSON.stringify(payload);
@@ -3136,7 +3140,7 @@
             if (pendingLibraryMirror?.revision === revision) return pendingLibraryMirror.promise;
             const job = { revision };
             pendingLibraryMirror = job;
-            job.promise = mirrorActiveLibraryPayloadToIndexedDb(payload, payloadText, reason).then(ok => {
+            job.promise = mirrorActiveLibraryPayloadToIndexedDb(payload, payloadText, reason, revision).then(ok => {
                 if (ok) mirroredLibraryRevision = Math.max(mirroredLibraryRevision, revision);
                 return ok;
             }).finally(() => { if (pendingLibraryMirror === job) pendingLibraryMirror = null; });
@@ -3346,6 +3350,7 @@
             const restoredFromIdb = await restoreActiveLibraryStateFromIndexedDb();
             libraryStorageReady = true;
             libraryRestorePending = false;
+            restorePlaybackQueueSnapshot();
             updateLibrarySaveStatusLine();
 
             const report = {
