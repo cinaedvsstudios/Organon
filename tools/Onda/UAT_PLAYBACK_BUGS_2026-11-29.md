@@ -201,3 +201,11 @@ No production changes. Independent review integrated; additional issue links are
 - 11:23: Expanded main audio pause/source attribution, engine and media state trace, shuffle-aware startup fallback (3bc8a3883b3f25ffb2e3cb442b58a076a09159e5). JavaScript parser checks passed for tools/Onda/js/app-core.js, tools/Onda/js/media-session.js, tools/Onda/onda-sw.js, tools/Onda/js/quick-play.js; four isolated preference hydration cases passed (repeat one/all, malformed JSON, invalid values). These are not browser integration tests. Enable trace via window.OndaPlaybackTrace.enable(), reproduce, then read via window.OndaPlaybackTrace.read(). Remaining limitations: no physical Android or browser integration run, no proof of mid-track fix, no full queue snapshot restoration or complete MIDI/preview instrumentation. v3.56 is an experimental candidate, not UAT-approved.
 
 - 11:24: Lightweight queue snapshot and playlist identity restoration added (36866ebaa1a2254ab4edfae5dfb24be2e80f06f8); validates IDs against restored library, preserves order, honors explicit queue clear, resets shuffle ordering on restore. Syntax and exact readback passed. No autoplay. Browser integration, offline deployment and physical Android tests remain open; exact prior shuffle sequence not persisted.
+
+## Specification reconciliation — 29 November 11:26 Berlin
+- [x] Isolated synthetic audio fixture created: qa/background-audio-fixture.html (40471ecd81910f4781d924344e3bcb87307f3830); native visible/hidden and WebAudio variants, optional Media Session, export trace. No production library access. Physical execution pending.
+- [x] Deferred queue index commit and saved upcoming shuffle indexes, generation and queue identity guard: 76c2eb3c0574f06f036a74ca06c9c3da60a72a45.
+- [x] Existing diagnostics export integration and sessionStorage event snapshots: ce836c5575db3fb225760367ff2aa8a09181e352.
+- [ ] Startup pre-preparation before explicit gesture; structured outcomes and MIDI preparation remain incomplete.
+- [ ] Full dirty revision tracking, source metadata snapshot, diagnostic coverage and browser integration tests remain incomplete.
+- [ ] Physical Android baseline/variant comparison, live/cached deployment and offline release gate remain open. Version was bumped prematurely; v3.56 is not UAT approved.
