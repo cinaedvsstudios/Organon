@@ -11,6 +11,9 @@
     const boundAudio = new WeakSet();
     let lastActiveAudio = null;
     let lastMetadataKey = '';
+    let stableMetadata = null;
+    let stableTrack = null;
+    let stableAudio = null;
 
     function getActiveAudioElement() {
         const temporary = window.OndaQuickPlay?.getActiveAudio?.();
@@ -65,7 +68,12 @@
     }
 
     function syncMetadata(force = false) {
-        const meta = getCurrentTrackMeta();
+        let meta = getCurrentTrackMeta();
+        const audio = getActiveAudioElement();
+        const track = window.OndaQuickPlay?.getActiveAudio?.() || currentFile;
+        if (meta) { stableMetadata = {...meta}; stableTrack = track; stableAudio = audio; }
+        else if (track && track === stableTrack && audio === stableAudio) meta = stableMetadata;
+        else { stableMetadata = null; stableTrack = null; stableAudio = null; }
         if (!meta) {
             if(lastMetadataKey && !currentFile && !window.OndaQuickPlay?.getActiveAudio?.()){lastMetadataKey='';try{navigator.mediaSession.metadata=null;navigator.mediaSession.setPositionState?.();}catch(_){}}
             return;
