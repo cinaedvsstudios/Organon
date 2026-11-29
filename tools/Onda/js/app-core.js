@@ -77,6 +77,12 @@
         let pendingActiveLibrarySaveTimer = null;
         let libraryRevision = 0;
         let mirroredLibraryRevision = 0;
+        let libraryWriteChain = Promise.resolve();
+        function serialLibraryWrite(payload) {
+            const write = libraryWriteChain.then(() => idbSetState(ONDA_IDB_ACTIVE_LIBRARY_KEY, payload));
+            libraryWriteChain = write.catch(() => {});
+            return write;
+        }
         let visualizerLayers = loadActiveVisualizerStack();
         let savedVisualizerPresets = loadVisualizerPresets();
 
@@ -3048,7 +3054,7 @@
 
         async function mirrorActiveLibraryPayloadToIndexedDb(payload, payloadText, reason) {
             try {
-                await idbSetState(ONDA_IDB_ACTIVE_LIBRARY_KEY, payload);
+                await serialLibraryWrite(payload);
                 recordLibrarySaveStatus({ reason, payloadText, indexedDbSaved: true });
                 return true;
             } catch (err) {
@@ -3103,7 +3109,7 @@
             const payload = lastActiveLibrarySavePayload || buildActiveLibraryAutosavePayload(reason);
             const payloadText = JSON.stringify(payload);
             writeActiveLibraryPayloadEverywhere(payload, payloadText);
-            try { await idbSetState(ONDA_IDB_ACTIVE_LIBRARY_KEY, payload); mirroredLibraryRevision = Math.max(mirroredLibraryRevision, revision); recordLibrarySaveStatus({ reason, payloadText, indexedDbSaved: true }); } catch (err) { console.warn('IndexedDB flush failed:', err); recordLibrarySaveStatus({ reason, payloadText, indexedDbSaved: false, warning: 'IndexedDB flush failed' }); }
+            try { await serialLibraryWrite(payload); mirroredLibraryRevision = Math.max(mirroredLibraryRevision, revision); recordLibrarySaveStatus({ reason, payloadText, indexedDbSaved: true }); } catch (err) { console.warn('IndexedDB flush failed:', err); recordLibrarySaveStatus({ reason, payloadText, indexedDbSaved: false, warning: 'IndexedDB flush failed' }); }
         }
 
         function applyActiveLibraryPayload(saved, source = 'unknown') {
@@ -3400,6 +3406,7 @@
             if(nativeLocalPlayback)return null;
             if (!audioCtx) {
                 audioCtx = new AudioContext();
+                audioCtx.addEventListener('statechange', () => tracePlayback('context-statechange'));
                 gainNode = audioCtx.createGain();
                 gainNode.gain.value = parseFloat(volSlider.value) || 1;
 
@@ -3611,6 +3618,7 @@
                     native: nativeLocalPlayback, generation: trackLoadRequestId,
                     engineState: audioCtx?.state || null, active: audio === activeAudio,
                     mediaSessionState: navigator.mediaSession?.playbackState || null,
+                    wakeLock: Boolean(screenWakeLock && !screenWakeLock.released),
                     sourceType: audio === localAudio ? 'local' : audio === streamAudio ? 'stream' : 'other',
                     muted: audio?.muted, volume: audio?.volume, intendedPlaying: isPlaying,
                     paused: audio?.paused, time: audio?.currentTime,
@@ -4711,7 +4719,12 @@
             const blob = meta.blobFile || await hydrateLocalAudioBlob(id);
             if (!blob || currentFile || generation !== trackLoadRequestId) return;
             meta.blobFile = blob;
-            preparedStartup = { id, generation };
+            if (startupPlayPending) return;
+            let index = playlistTracks.findIndex(t => getTrackId(t) === id);
+            if (index < 0) { playlistTracks.push(createPlayableTrackFromMeta(meta)); index = playlistTracks.length - 1; }
+            try { const pos = JSON.parse(localStorage.getItem(LAST_POSITION_KEY) || 'null'); pendingResumePosition = pos?.id === id && Number.isFinite(pos.time) ? pos : null; } catch (_) {}
+            await loadTrack(playlistTracks[index], { index, autoplay: false });
+            preparedStartup = { id, generation: trackLoadRequestId };
         }
         persistentLibraryReady.then(prepareStartupCandidate).catch(() => {});
         async function restoreLastPlayedTrack() {
@@ -7381,8 +7394,8 @@
             try{
                 const lock=await navigator.wakeLock.request('screen');
                 if(!wakeLockWanted()){await lock.release();return;}
-                screenWakeLock=lock;
-                lock.addEventListener('release',()=>{if(screenWakeLock===lock){screenWakeLock=null;refreshWakeStatus();}},{once:true});
+                screenWakeLock=lock;tracePlayback('wake-lock-acquired');
+                lock.addEventListener('release',()=>{if(screenWakeLock===lock){screenWakeLock=null;tracePlayback('wake-lock-released');refreshWakeStatus();}},{once:true});
             }catch(_){screenWakeError='Screen wake lock unavailable; playback is unaffected.';}
             finally{screenWakePending=false;refreshWakeStatus();}
         }
