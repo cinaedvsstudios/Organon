@@ -78,6 +78,8 @@
         let libraryRevision = 0;
         let mirroredLibraryRevision = 0;
         let libraryWriteChain = Promise.resolve();
+        let pendingLibraryMirror = null;
+        let lastLibraryPayloadText = '';
         function serialLibraryWrite(payload) {
             const write = libraryWriteChain.then(() => idbSetState(ONDA_IDB_ACTIVE_LIBRARY_KEY, payload));
             libraryWriteChain = write.catch(() => {});
@@ -239,7 +241,7 @@
         let committedPlaybackMetadata = null;
         let lastPositionCheckpoint = 0;
         function checkpointPlaybackPosition(force = false) {
-            if (!currentFile?.name || activeAudio !== localAudio || !Number.isFinite(activeAudio.currentTime)) return;
+            if (!currentFile?.name || activeAudio === streamAudio || pendingResumePosition || !Number.isFinite(activeAudio.currentTime)) return;
             if (!force && Date.now() - lastPositionCheckpoint < 5000) return;
             lastPositionCheckpoint = Date.now();
             try { localStorage.setItem(LAST_POSITION_KEY, JSON.stringify({id: currentFile.name, time: activeAudio.currentTime})); } catch (_) {}
@@ -3097,7 +3099,10 @@
 
                 if (!libraryRestorePending) checkpointPlaybackQueue();
                 const payload = buildActiveLibraryAutosavePayload(reason);
+                const serializationStart = performance.now();
                 const payloadText = JSON.stringify(payload);
+                tracePlayback('library-serialize', activeAudio, { durationMs: performance.now() - serializationStart, payloadChars: payloadText.length });
+                lastLibraryPayloadText = payloadText;
                 lastActiveLibrarySavePayload = payload;
                 const revision = ++libraryRevision;
 
@@ -3111,7 +3116,7 @@
 
                 if (pendingActiveLibrarySaveTimer) clearTimeout(pendingActiveLibrarySaveTimer);
                 pendingActiveLibrarySaveTimer = setTimeout(() => {
-                    mirrorActiveLibraryPayloadToIndexedDb(payload, payloadText, reason).then(ok => { if (ok) mirroredLibraryRevision = Math.max(mirroredLibraryRevision, revision); });
+                    mirrorLibraryRevision(payload, payloadText, reason, revision);
                     pendingActiveLibrarySaveTimer = null;
                 }, 20);
 
@@ -3123,16 +3128,28 @@
             }
         }
 
+        function mirrorLibraryRevision(payload, payloadText, reason, revision) {
+            if (pendingLibraryMirror?.revision === revision) return pendingLibraryMirror.promise;
+            const job = { revision };
+            pendingLibraryMirror = job;
+            job.promise = mirrorActiveLibraryPayloadToIndexedDb(payload, payloadText, reason).then(ok => {
+                if (ok) mirroredLibraryRevision = Math.max(mirroredLibraryRevision, revision);
+                return ok;
+            }).finally(() => { if (pendingLibraryMirror === job) pendingLibraryMirror = null; });
+            return job.promise;
+        }
+
         async function flushActiveLibraryState(reason = 'flush-library-autosave') {
             if (libraryRestorePending) return;
             const lifecycleFlush = ['visibility-hidden-flush','pagehide-flush','beforeunload-flush'].includes(reason);
             if (lifecycleFlush && libraryRevision === mirroredLibraryRevision) return;
-            const revision = libraryRevision;
             if (pendingActiveLibrarySaveTimer) { clearTimeout(pendingActiveLibrarySaveTimer); pendingActiveLibrarySaveTimer = null; }
-            const payload = lastActiveLibrarySavePayload || buildActiveLibraryAutosavePayload(reason);
-            const payloadText = JSON.stringify(payload);
-            writeActiveLibraryPayloadEverywhere(payload, payloadText);
-            try { await serialLibraryWrite(payload); mirroredLibraryRevision = Math.max(mirroredLibraryRevision, revision); recordLibrarySaveStatus({ reason, payloadText, indexedDbSaved: true }); } catch (err) { console.warn('IndexedDB flush failed:', err); recordLibrarySaveStatus({ reason, payloadText, indexedDbSaved: false, warning: 'IndexedDB flush failed' }); }
+            if (!lastActiveLibrarySavePayload || !lifecycleFlush) {
+                saveActiveLibraryState(reason);
+                if (pendingActiveLibrarySaveTimer) { clearTimeout(pendingActiveLibrarySaveTimer); pendingActiveLibrarySaveTimer = null; }
+            }
+            if (!lastActiveLibrarySavePayload) return;
+            return mirrorLibraryRevision(lastActiveLibrarySavePayload, lastLibraryPayloadText, reason, libraryRevision);
         }
 
         function applyActiveLibraryPayload(saved, source = 'unknown') {
@@ -3557,6 +3574,7 @@
             pauseAudio();
             if (!audioObject) return;
             if (Number.isFinite(audioObject.duration)) audioObject.currentTime = audioObject.duration;
+            try { localStorage.removeItem(LAST_POSITION_KEY); } catch (_) {}
         }
 
         let nextPrefetch = null;
@@ -3580,15 +3598,20 @@
             nextPrefetch = request;
             request.promise = idbGetAudioFile(id).then(record => {
                 const blob = record?.file || record?.blob;
-                if (nextPrefetch === request && request.generation === trackLoadRequestId && request.signature === getPlaylistSignature() && getTrackId(playlistTracks[peekNextTrackIndex()]) === id && blob && typeof blob.arrayBuffer === 'function') request.blob = blob;
-                return request.blob;
+                if (blob && typeof blob.arrayBuffer === 'function') {
+                    if (nextPrefetch === request && request.generation === trackLoadRequestId && request.signature === getPlaylistSignature() && getTrackId(playlistTracks[peekNextTrackIndex()]) === id) request.blob = blob;
+                    return blob;
+                }
+                return null;
             }).catch(() => null);
         }
 
         async function advanceAfterEnd(audioObject) {
             const seen = new Set([currentTrackIndex]);
+            let cursor = currentTrackIndex;
             while (audioObject === activeAudio && seen.size <= playlistTracks.length) {
-                const index = isShuffle ? peekNextTrackIndex() : (Math.max(...seen) + 1 < playlistTracks.length ? Math.max(...seen) + 1 : isRepeatAll ? 0 : -1);
+                const index = isShuffle ? peekNextTrackIndex() : (cursor + 1 < playlistTracks.length ? cursor + 1 : isRepeatAll ? 0 : -1);
+                cursor = index;
                 if (index < 0 || seen.has(index)) break;
                 seen.add(index);
                 const result = await switchTrack(index);
@@ -3611,9 +3634,9 @@
         function attachAudioEvents(audioObj) {
             audioObj.addEventListener('loadedmetadata', (e) => {
                 if (e.target !== activeAudio) return;
-                if (pendingResumePosition && audioObj === localAudio && currentFile?.name === pendingResumePosition.id) {
+                if (pendingResumePosition && currentFile?.name === pendingResumePosition.id) {
                     const pos = pendingResumePosition; pendingResumePosition = null;
-                    if (pos.time >= 0 && pos.time < audioObj.duration - 1) audioObj.currentTime = pos.time;
+                    if (Number.isFinite(audioObj.duration) && audioObj.duration > 0) audioObj.currentTime = Math.max(0, Math.min(pos.time, Math.max(0, audioObj.duration - 1)));
                 }
                 seekBar.max = audioObj.duration;
                 timeTotal.innerText = formatTime(audioObj.duration);
@@ -3640,7 +3663,7 @@
         }
         // Opt-in bounded playback trace; no media URLs or filenames.
         const playbackTrace = [];
-        function tracePlayback(event, audio = activeAudio) {
+        function tracePlayback(event, audio = activeAudio, metrics = {}) {
             try {
                 if (localStorage.getItem('ondaPlaybackTraceEnabled') !== '1' && !window.OndaDiagnostics?.isEnabled?.()) return;
                 playbackTrace.push({ event, at: Date.now(), hidden: document.hidden,
@@ -3652,7 +3675,7 @@
                     muted: audio?.muted, volume: audio?.volume, intendedPlaying: playbackIntent, observedPlaying: isPlaying, sourceGeneration: committedSourceGeneration, build: '3.56',
                     paused: audio?.paused, time: audio?.currentTime,
                     ready: audio?.readyState, network: audio?.networkState,
-                    error: audio?.error?.code });
+                    error: audio?.error?.code, durationMs: Number.isFinite(metrics.durationMs) ? Math.round(metrics.durationMs) : undefined, payloadChars: Number.isFinite(metrics.payloadChars) ? metrics.payloadChars : undefined });
                 if (playbackTrace.length > 200) playbackTrace.shift();
                 if (['visibilitychange','freeze','pagehide','pause','error'].includes(event)) { try { sessionStorage.setItem('ondaPlaybackTraceSnapshotV1', JSON.stringify(playbackTrace)); } catch (_) {} }
             } catch (_) {}
@@ -4103,6 +4126,8 @@
             currentFile.name = key;
             committedSourceGeneration = generation;
             committedPlaybackMetadata = { ...meta };
+            delete committedPlaybackMetadata.blobFile;
+            playbackIntent = autoplay;
             if (isShuffle && shuffleSignature === getPlaylistSignature()) shuffleQueue = shuffleQueue.filter(i => i !== index);
             pendingResumePosition = Number.isFinite(position) && position > 0 ? { id:key, time:position } : null;
             if (stream) target.src = file.streamUrl || meta.streamUrl;
@@ -4795,7 +4820,9 @@
         function togglePrimaryPlayControl() {
             // Restoring a saved track already initiates loading/playback; don't play twice
             // while an IndexedDB audio file is still being read.
+            if (startupPlayPending) return;
             if (!currentFile) {
+                showToast('Preparing saved audio…');
                 restoreLastPlayedTrack();
                 return;
             }
