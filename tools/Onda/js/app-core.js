@@ -203,7 +203,7 @@
         const LAST_POSITION_KEY = 'ondaLastPositionV1';
         const PLAYBACK_QUEUE_KEY = 'ondaPlaybackQueueV1';
         function checkpointPlaybackQueue() {
-            try { localStorage.setItem(PLAYBACK_QUEUE_KEY, JSON.stringify({ ids: playlistTracks.map(getTrackId).filter(Boolean), playlist: currentPlaybackPlaylistName || null })); } catch (_) {}
+            try { localStorage.setItem(PLAYBACK_QUEUE_KEY, JSON.stringify({ ids: playlistTracks.map(getTrackId).filter(Boolean), playlist: currentPlaybackPlaylistName || null, upcoming: isShuffle && shuffleSignature === getPlaylistSignature() ? shuffleQueue.slice() : null })); } catch (_) {}
         }
         let pendingResumePosition = null;
         let lastPositionCheckpoint = 0;
@@ -3602,7 +3602,7 @@
         const playbackTrace = [];
         function tracePlayback(event, audio = activeAudio) {
             try {
-                if (localStorage.getItem('ondaPlaybackTraceEnabled') !== '1') return;
+                if (localStorage.getItem('ondaPlaybackTraceEnabled') !== '1' && !window.OndaDiagnostics?.isEnabled?.()) return;
                 playbackTrace.push({ event, at: Date.now(), hidden: document.hidden,
                     native: nativeLocalPlayback, generation: trackLoadRequestId,
                     engineState: audioCtx?.state || null, active: audio === activeAudio,
@@ -3611,9 +3611,10 @@
                     ready: audio?.readyState, network: audio?.networkState,
                     error: audio?.error?.code });
                 if (playbackTrace.length > 200) playbackTrace.shift();
+                if (['visibilitychange','freeze','pagehide','pause','error'].includes(event)) { try { sessionStorage.setItem('ondaPlaybackTraceSnapshotV1', JSON.stringify(playbackTrace)); } catch (_) {} }
             } catch (_) {}
         }
-        window.OndaPlaybackTrace = { read: () => playbackTrace.slice(), clear: () => { playbackTrace.length = 0; }, enable: () => localStorage.setItem('ondaPlaybackTraceEnabled','1'), disable: () => localStorage.removeItem('ondaPlaybackTraceEnabled') };
+        window.OndaPlaybackTrace = { read: () => playbackTrace.slice(), previous: () => { try { return JSON.parse(sessionStorage.getItem('ondaPlaybackTraceSnapshotV1') || '[]'); } catch (_) { return []; } }, clear: () => { playbackTrace.length = 0; try { sessionStorage.removeItem('ondaPlaybackTraceSnapshotV1'); } catch (_) {} }, enable: () => localStorage.setItem('ondaPlaybackTraceEnabled','1'), disable: () => localStorage.removeItem('ondaPlaybackTraceEnabled') };
         for (const audio of [localAudio, streamAudio]) {
             for (const event of ['playing','pause','waiting','stalled','suspend','error','emptied','ended']) {
                 audio.addEventListener(event, () => tracePlayback(event, audio));
@@ -4012,12 +4013,10 @@
 
         function switchTrack(index) {
             if (index < 0 || index >= playlistTracks.length) return;
-            currentTrackIndex = index;
-            if (isShuffle && shuffleSignature === getPlaylistSignature()) shuffleQueue = shuffleQueue.filter(item => item !== index);
-            loadTrack(playlistTracks[currentTrackIndex]);
+            return loadTrack(playlistTracks[index], { index });
         }
 
-        async function loadTrack(file) {
+        async function loadTrack(file, { index = currentTrackIndex, autoplay = true } = {}) {
             const finishTrackResolve = window.OndaDiagnostics?.begin('track-resolve');
             const requestId = ++trackLoadRequestId;
 
@@ -4050,6 +4049,9 @@
                 }
                 file.blobFile = prepared;
             }
+            if (requestId !== trackLoadRequestId || playlistTracks[index] !== file) return false;
+            currentTrackIndex = index;
+            if (isShuffle && shuffleSignature === getPlaylistSignature()) shuffleQueue = shuffleQueue.filter(item => item !== index);
             tracePlayback('app-source-commit');
             if (pendingResumePosition && pendingResumePosition.id !== key) pendingResumePosition = null;
             const previousLocalUrl = localAudio.src || '';
@@ -4138,7 +4140,8 @@
             updateMetadataUI();
             startVisualizer();
             finishTrackResolve?.({ trackCount: 1 });
-            playAudio();
+            if (autoplay) await playAudio();
+            return true;
         }
 
         function getCurrentPlaybackPlaylistName() {
@@ -4703,7 +4706,10 @@
                     if (Array.isArray(saved?.ids)) {
                         playlistTracks = saved.ids.filter(id => typeof id === 'string' && virtualLibrary[id]).map(id => createPlayableTrackFromMeta(virtualLibrary[id]));
                         currentPlaybackPlaylistName = typeof saved.playlist === 'string' && playlists[saved.playlist] ? saved.playlist : null;
-                        if (isShuffle) resetShuffleQueue(-1);
+                        if (isShuffle) {
+                            resetShuffleQueue(-1);
+                            if (Array.isArray(saved.upcoming) && saved.ids.length === playlistTracks.length && saved.upcoming.every(i => Number.isInteger(i) && i >= 0 && i < playlistTracks.length)) shuffleQueue = [...new Set(saved.upcoming)];
+                        }
                     }
                 } catch (_) {}
                 const fallbackIds = [...new Set([...playlistTracks.map(getTrackId), ...Object.keys(virtualLibrary)])];
