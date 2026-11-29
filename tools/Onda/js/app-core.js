@@ -115,6 +115,7 @@
         let marqueeResizeTimer = 0;
         const ONDA_VERSION = 'v3.56';
         const ONDA_BUILD_ID = 'uat-20261129-r2';
+        let playbackBuildStatus = {page:ONDA_VERSION, buildId:ONDA_BUILD_ID, engine:nativeLocalPlayback?'native':'visual', worker:'unreported', pending:'unknown'};
         const DESKTOP_MODE_KEY = 'ondaForceDesktopModeV1';
         const MOBILE_BREAKPOINT = 768;
         const mobileLayoutQuery = window.matchMedia(`(max-width: ${MOBILE_BREAKPOINT}px)`);
@@ -3586,8 +3587,8 @@
             try { localStorage.removeItem(LAST_POSITION_KEY); } catch (_) {}
         }
 
-        function peekNextTrackIndex() {
-            if (isRepeatOne) return currentTrackIndex;
+        function peekNextTrackIndex({ignoreRepeatOne = false} = {}) {
+            if (isRepeatOne && !ignoreRepeatOne) return currentTrackIndex;
             if (isShuffle) {
                 if (shuffleSignature !== getPlaylistSignature()) resetShuffleQueue(currentTrackIndex);
                 if (!shuffleQueue.length && isRepeatAll) resetShuffleQueue(currentTrackIndex);
@@ -3688,7 +3689,7 @@
                 if (['visibilitychange','freeze','pagehide','pause','error'].includes(event)) { try { sessionStorage.setItem('ondaPlaybackTraceSnapshotV1', JSON.stringify(playbackTrace)); } catch (_) {} }
             } catch (_) {}
         }
-        window.OndaPlaybackTrace = { record: tracePlayback, read: () => playbackTrace.slice(), previous: () => { try { return JSON.parse(sessionStorage.getItem('ondaPlaybackTraceSnapshotV1') || '[]'); } catch (_) { return []; } }, clear: () => { playbackTrace.length = 0; try { sessionStorage.removeItem('ondaPlaybackTraceSnapshotV1'); } catch (_) {} }, enable: () => localStorage.setItem('ondaPlaybackTraceEnabled','1'), disable: () => localStorage.removeItem('ondaPlaybackTraceEnabled') };
+        window.OndaPlaybackTrace = { record: tracePlayback, buildStatus: () => ({...playbackBuildStatus}), read: () => playbackTrace.slice(), previous: () => { try { return JSON.parse(sessionStorage.getItem('ondaPlaybackTraceSnapshotV1') || '[]'); } catch (_) { return []; } }, clear: () => { playbackTrace.length = 0; try { sessionStorage.removeItem('ondaPlaybackTraceSnapshotV1'); } catch (_) {} }, enable: () => localStorage.setItem('ondaPlaybackTraceEnabled','1'), disable: () => localStorage.removeItem('ondaPlaybackTraceEnabled') };
         for (const audio of [localAudio, streamAudio]) {
             for (const event of ['play','playing','pause','waiting','stalled','suspend','error','emptied','ended']) {
                 audio.addEventListener(event, () => tracePlayback(event, audio));
@@ -4160,7 +4161,7 @@
         async function loadTrack(file, options = {}) {
             if (!file) return { status: 'empty' };
             const finish = window.OndaDiagnostics?.begin('track-resolve');
-            const prefetch = nextPrefetch?.id === getTrackId(file) && nextPrefetch.signature === getPlaylistSignature() ? nextPrefetch : null;
+            const prefetch = nextPrefetch?.id === getTrackId(file) && nextPrefetch.signature === getPlaylistSignature() && nextPrefetch.generation === trackLoadRequestId ? nextPrefetch : null;
             const generation = ++trackLoadRequestId;
             nextPrefetch = null;
             try {
@@ -4739,8 +4740,9 @@
                 restorePlaybackQueueSnapshot();
                 let lastId, pos;
                 try { lastId = localStorage.getItem(LAST_PLAYED_TRACK_KEY); pos = JSON.parse(localStorage.getItem(LAST_POSITION_KEY) || 'null'); } catch (_) {}
-                const fallback = [...new Set([...playlistTracks.map(getTrackId), ...Object.keys(virtualLibrary)])];
-                const ids = [...new Set([lastId, ...(isShuffle ? shuffleIndexes(fallback) : fallback)])].filter(id => id && virtualLibrary[id] && !virtualLibrary[id].streamUrl);
+                const queued = [...new Set(playlistTracks.map(getTrackId).filter(Boolean))];
+                const remaining = Object.keys(virtualLibrary).filter(id => !queued.includes(id));
+                const ids = [...new Set([lastId, ...(isShuffle ? shuffleIndexes(queued) : queued), ...(isShuffle ? shuffleIndexes(remaining) : remaining)])].filter(id => id && virtualLibrary[id] && !virtualLibrary[id].streamUrl && virtualLibrary[id].sourceType !== 'reference');
                 for (const id of ids) {
                     if (generation !== trackLoadRequestId || currentFile) return {status:'stale'};
                     const meta = virtualLibrary[id];
@@ -4923,14 +4925,14 @@
         function skipToNextTrack() {
             if (!playlistTracks.length) return;
             if (currentTrackIndex < 0) {
-                if (isShuffle) { const next = peekNextTrackIndex(); switchTrack(next >= 0 ? next : 0); }
+                if (isShuffle) { const next = peekNextTrackIndex({ignoreRepeatOne:true}); switchTrack(next >= 0 ? next : 0); }
                 else switchTrack(0);
                 return;
             }
             if (playlistTracks.length <= 1) return;
 
             if (isShuffle) {
-                const nextIndex = peekNextTrackIndex();
+                const nextIndex = peekNextTrackIndex({ignoreRepeatOne:true});
                 if (nextIndex >= 0) switchTrack(nextIndex);
                 return;
             }
@@ -7413,7 +7415,7 @@
         async function syncScreenWakeLock(){
             if(!wakeLockWanted()){
                 const lock=screenWakeLock;screenWakeLock=null;screenWakeError='';
-                if(lock&&!lock.released)try{await lock.release();}catch(_){}
+                if(lock&&!lock.released)try{await lock.release();tracePlayback('wake-lock-released');}catch(_){}
                 refreshWakeStatus();return;
             }
             if(!navigator.wakeLock?.request||screenWakePending||(screenWakeLock&&!screenWakeLock.released)){refreshWakeStatus();return;}
@@ -7448,7 +7450,8 @@
                         channel.port1.onmessage = event => {clearTimeout(timer);channel.port1.close();resolve(event.data?.build || 'unreported');};
                         worker.postMessage({type:'ONDA_BUILD_STATUS'},[channel.port2]);
                     });
-                    build.textContent = 'Page '+ONDA_VERSION+' / '+ONDA_BUILD_ID+' · worker '+workerBuild+' · '+(reg.waiting?'update waiting':reg.installing?'update installing':'no pending update');
+                    playbackBuildStatus = {...playbackBuildStatus, worker:/^v\d+\.\d+(?:\.\d+)?(?: \/ uat-\d{8}-r\d+)?$/.test(workerBuild)?workerBuild:'unreported', pending:reg.waiting?'waiting':reg.installing?'installing':'none'};
+                    build.textContent = 'Page '+ONDA_VERSION+' / '+ONDA_BUILD_ID+' · worker '+playbackBuildStatus.worker+' · '+playbackBuildStatus.pending;
                 }).catch(()=>{});
             }
         }
