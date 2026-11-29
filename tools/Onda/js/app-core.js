@@ -102,7 +102,7 @@
         const durationScanAttempted = new WeakSet();
         let marqueeFrame = 0;
         let marqueeResizeTimer = 0;
-        const ONDA_VERSION = 'v3.55';
+        const ONDA_VERSION = 'v3.56';
         const DESKTOP_MODE_KEY = 'ondaForceDesktopModeV1';
         const MOBILE_BREAKPOINT = 768;
         const mobileLayoutQuery = window.matchMedia(`(max-width: ${MOBILE_BREAKPOINT}px)`);
@@ -200,6 +200,15 @@
         const historyList = document.getElementById('history-list');
         const HISTORY_STORAGE_KEY = "ondaTrackHistoryV1";
         let recentTrackIds = loadRecentTrackIds();
+        const LAST_POSITION_KEY = 'ondaLastPositionV1';
+        let pendingResumePosition = null;
+        let lastPositionCheckpoint = 0;
+        function checkpointPlaybackPosition(force = false) {
+            if (!currentFile?.name || activeAudio !== localAudio || !Number.isFinite(activeAudio.currentTime)) return;
+            if (!force && Date.now() - lastPositionCheckpoint < 5000) return;
+            lastPositionCheckpoint = Date.now();
+            try { localStorage.setItem(LAST_POSITION_KEY, JSON.stringify({id: currentFile.name, time: activeAudio.currentTime})); } catch (_) {}
+        }
         const LAST_PLAYED_TRACK_KEY = 'ondaLastPlayedTrackId';
         const LAST_PLAYED_PLAYLIST_KEY = 'ondaLastPlayedPlaylistName';
 
@@ -330,7 +339,8 @@
                 const navigationOnly = reason.startsWith('screen-change-before:') ||
                     reason.startsWith('screen-change-after:') ||
                     reason.startsWith('mobile-library-view:');
-                if (!layoutOnly && !libraryDrawerOnly && !navigationOnly) {
+                const lifecycleOnly = ['visibility-hidden','pagehide','beforeunload'].includes(reason);
+                if (!layoutOnly && !libraryDrawerOnly && !navigationOnly && !lifecycleOnly) {
                     syncVisibleVisualizerCardsToState();
                     saveActiveVisualizerStack();
                     if (typeof saveActiveLibraryState === 'function') saveActiveLibraryState(`ui:${reason}`);
@@ -3077,6 +3087,10 @@
         }
 
         async function flushActiveLibraryState(reason = 'flush-library-autosave') {
+            if (libraryRestorePending) return;
+            const lifecycleFlush = ['visibility-hidden-flush','pagehide-flush','beforeunload-flush'].includes(reason);
+            if (lifecycleFlush && !pendingActiveLibrarySaveTimer) return;
+            if (pendingActiveLibrarySaveTimer) { clearTimeout(pendingActiveLibrarySaveTimer); pendingActiveLibrarySaveTimer = null; }
             const payload = lastActiveLibrarySavePayload || buildActiveLibraryAutosavePayload(reason);
             const payloadText = JSON.stringify(payload);
             writeActiveLibraryPayloadEverywhere(payload, payloadText);
@@ -3532,6 +3546,10 @@
         function attachAudioEvents(audioObj) {
             audioObj.addEventListener('loadedmetadata', (e) => {
                 if (e.target !== activeAudio) return;
+                if (pendingResumePosition && audioObj === localAudio && currentFile?.name === pendingResumePosition.id) {
+                    const pos = pendingResumePosition; pendingResumePosition = null;
+                    if (pos.time >= 0 && pos.time < audioObj.duration - 1) audioObj.currentTime = pos.time;
+                }
                 seekBar.max = audioObj.duration;
                 timeTotal.innerText = formatTime(audioObj.duration);
                 const meta = virtualLibrary[currentFile?.name];
@@ -3578,6 +3596,7 @@
         document.addEventListener('freeze', () => tracePlayback('freeze'));
         document.addEventListener('resume', () => tracePlayback('resume'));
         window.addEventListener('pagehide', () => tracePlayback('pagehide'));
+        localAudio.addEventListener('timeupdate', () => checkpointPlaybackPosition());
         attachAudioEvents(localAudio);
         attachAudioEvents(streamAudio);
 
@@ -4260,7 +4279,7 @@
                 const art=document.getElementById('now-playing-art');if(art)art.textContent='NO IMAGE';
                 tagsBar.replaceChildren();tagsBar.classList.remove('is-open');
                 seekBar.value=0;seekBar.max=0;timeCurrent.textContent='0:00';timeTotal.textContent='0:00';miniMetaSize.textContent='0M';
-                try{localStorage.removeItem(LAST_PLAYED_TRACK_KEY);localStorage.removeItem(LAST_PLAYED_PLAYLIST_KEY);}catch(_){}
+                try{localStorage.removeItem(LAST_POSITION_KEY);localStorage.removeItem(LAST_PLAYED_TRACK_KEY);localStorage.removeItem(LAST_PLAYED_PLAYLIST_KEY);}catch(_){}
                 window.OndaMediaSession?.refresh?.();
             }
             playlistTracks=retained?[retained]:[];
@@ -4655,6 +4674,7 @@
                     const blob = meta.blobFile || await hydrateLocalAudioBlob(id);
                     if (generation !== trackLoadRequestId || currentFile) return false;
                     if (!blob) continue;
+                    try { const pos = JSON.parse(localStorage.getItem(LAST_POSITION_KEY) || 'null'); pendingResumePosition = pos?.id === id && Number.isFinite(pos.time) ? pos : null; } catch (_) { pendingResumePosition = null; }
                     addTrackToQueueFromLibrary(id, true);
                     return true;
                 }
@@ -4702,6 +4722,7 @@
         }
 
         function pauseAudio() {
+            checkpointPlaybackPosition(true);
             tracePlayback('app-pause');
             activeAudio.pause();
             syncScreenWakeLock();
@@ -7670,6 +7691,7 @@
         document.addEventListener('visibilitychange', () => {
             syncScreenWakeLock();
             if (document.visibilityState === 'hidden') {
+                checkpointPlaybackPosition(true);
                 stopVisualizerFrames(); // Audio and lock-screen controls continue.
                 window.OndaMediaSession?.refresh?.();
                 saveLocalUiStateCheckpoint('visibility-hidden');
