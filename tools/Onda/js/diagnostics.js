@@ -74,7 +74,9 @@
         return {
             app: 'Onda Media Player',
             format: 'onda-redacted-performance-v1',
-            version: 'v3.18',
+            version: 'v3.56',
+            playbackTrace: window.OndaPlaybackTrace?.read?.() || [],
+            previousPlaybackTrace: window.OndaPlaybackTrace?.previous?.() || [],
             capturedAtUtc: new Date().toISOString(),
             capture: enabled ? 'enabled' : 'stopped',
             viewport: {
@@ -133,7 +135,7 @@
             }
         });
         if (exportButton) exportButton.addEventListener('click', exportJson);
-        if (clear) clear.addEventListener('click', () => { entries = []; updateStatus(); });
+        if (clear) clear.addEventListener('click', () => { entries = []; window.OndaPlaybackTrace?.clear?.(); updateStatus(); });
         updateStatus();
     }
 
