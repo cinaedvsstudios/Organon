@@ -44,14 +44,14 @@ MDN Media Session API https://developer.mozilla.org/en-US/docs/Web/API/Media_Ses
 - [x] Record user symptoms and screenshot evidence.
 - [x] Inspect current core, media-session, quick-play, HTML and SW relevant sections.
 - [x] Compare targeted historical core sections v3.53/54/55.
-- [ ] Verify deployed/cached versions and inspect full historical diffs and lifecycle call graph.
-- [ ] Build isolated reproduction and diagnostic logging; capture Android failure.
-- [ ] Implement and test mode persistence.
-- [ ] Implement and test startup resume/fallback.
-- [ ] Apply evidence-based background fix; validate physical Android.
-- [ ] Verify offline/update regression suite and data preservation.
+- [ ] Verify deployed/cached versions and inspect full historical diffs and lifecycle call graph. **Partial:** repository compare statistics and main/preview source call-site audit complete; device/cache and historical runtime comparison open.
+- [ ] Build isolated reproduction and diagnostic logging; capture Android failure. **Implementation complete; physical capture open.**
+- [ ] Implement and test mode persistence. **Implementation and isolated mode/queue tests passed; actual browser reopen/offline acceptance open.**
+- [ ] Implement and test startup resume/fallback. **Implementation and isolated startup/source tests passed; browser acceptance open.**
+- [ ] Apply evidence-based background fix; validate physical Android. **Candidate architecture implemented; causal evidence and independent physical A/B validation open.**
+- [ ] Verify offline/update regression suite and data preservation. **Source allowlist and manifest tests passed; actual Chromium cold restart/staged update and Android open.**
 - [ ] Release, verify deployed build, record commit and UAT results.
-Next task: deployment verification and isolated native-vs-visual reproduction; independent confirmed P1 fixes may proceed separately. Update this document after each task with commit, evidence, test result, remaining blocker and next action. No new unrelated features until P0 passes.
+Next task (supersedes initial entry): execute existing Chromium CI and isolated fixture, verify served/cached candidate and capture the physical Android mid-track failure; no release approval until acceptance passes. Update this document after each task with commit, evidence, test result, remaining blocker and next action. No new unrelated features until P0 passes.
 
 ## Investigation addendum — 29 November, second pass
 ### Historical Media Session regression candidates
@@ -213,3 +213,42 @@ No production changes. Independent review integrated; additional issue links are
 - 11:27: Added startup cached blob preparation before explicit Play, revision counters for pending library mirrors, pageshow/controllerchange and media-session/source-type trace fields (af5346ea3b6974df18bc45a5385d92344da9f3ab); active-track/element metadata snapshot (ec2737b816e99962dc6fc3869a32fd4f8546840e). Syntax checks passed. Still not full specification compliance: pre-preparation does not assign src before gesture; revision counters do not serialize concurrent writes; complete context/wake-lock trace and runtime tests pending. Physical Android gate remains open.
 
 - 11:28: Startup saved local source now loaded with autoplay:false before explicit Play, position restored on metadata; serialized catalogue IDB writes and context/wake-lock trace events added (4cd85ad8fe4f6efaef48b44459c76b0b86a613c3). Syntax and readback passed. Runtime validation still required, including startup race, queue snapshot precedence, MIDI and fallback behavior. No Android acceptance or release approval.
+
+
+## Explicit specification implementation reconciliation — 29 November, final source pass
+Candidate remains v3.56 / uat-20261129-r2. The original A–E requirements remain authoritative. Earlier incremental implementations were insufficient and have now been replaced by the named architecture, not additional approximations.
+
+| Original requirement | Implemented source and evidence | Gate |
+|---|---|---|
+| A: validated mode persistence and queue restoration | readPlaybackModes/persistPlaybackModes; one-time restorePlaybackQueueSnapshot before post-restore catalogue save; upcoming shuffle stored by stable track ID, filtered against surviving queue; mode changes checkpoint immediately | Implemented; isolated tests pass |
+| A: readiness barrier, paused source, position, explicit Play, fallback | prepareStartupCandidate uses persistentLibraryReady, coalesces taps, resolves saved then queue then library, excludes streams/references, returns structured outcomes; commitPreparedTrack autoplay:false; seeks/clamps on metadata, checkpoints pause/seek/timeupdate/hide/pagehide; clear invalidates pending requests and does not resurrect queue | Implemented; isolated tests pass; real browser/offline acceptance open |
+| B: prepareTrack and commitPreparedTrack | Actual separate functions; prepare metadata/blob and parsed MIDI before touching transport; generation check after awaits, identity guard, index/source committed together, only outgoing different element paused, old local URL revoked after detach or replacement; explicit autoplay/position, structured outcome; bounded automatic skip and same-element repeat-one | Implemented; isolated tests pass |
+| B: bounded non-consuming preload | peekNextTrackIndex, single temporary nextPrefetch object, no library blob mutation by prefetch, queue signature/source generation guards, invalidation on mode/queue/clear/skip, reuse prepared promise, manual Next ignores repeat-one | Implemented; integration test open |
+| B: intent and source diagnostics | Separate playbackIntent and observed isPlaying, committedSourceGeneration, active element guards, reason-coded pause/handoff/clear/preview, redacted play rejection names, explicit pause invalidates pending loads | Implemented; physical correlation open |
+| C: dirty-only lifecycle saves | Lightweight playback/UI keys; libraryRevision and mirroredLibraryRevision, single serialized IDB write chain, coalesced in-flight revision, no reserialization on hide, stale status guard and timing/payload measurements; explicit mutation/recovery/export saves retained | Implemented; isolated coalescing and existing lifecycle tests pass |
+| D: stable metadata and visible-only visual engine resume | committedPlaybackMetadata tied to generation; live metadata preferred and committed snapshot used for transient miss; active element/source guard, truthful none/paused/playing, explicit system seek/stop checkpoints, preview precedence retained; polling retained pending measurement as required | Implemented; existing Media Session routing test passes |
+| E: diagnostics and device QA | Existing diagnostic export includes current/prior bounded whitelisted trace, engine/context, page/worker/cache identifiers, redacted Chrome/Android version; lifecycle, source, wake-lock, Media Session and storage events; device QA manual list expanded to 17 | Implemented; existing device QA test passes |
+| E: fixture, offline shell and release | Same-origin synthetic fixture accepts disposable local File, visible/hidden/native/WebAudio, optional Media Session, independent checkpoint/historical resume switches and wall/media time comparison; manifest icons aligned; staging/first-install policy preserved; existing Chromium suite extended for paused startup/queue/position/mode/offline Play | Implemented candidate test infrastructure; exact historical builds and real device execution open |
+
+### Verified commits (source readback)
+- 21a139bbea1c7b5d14edc9a765b3b6c2e9b86c3b: actual prepare/commit, bounded preload, startup and intent architecture.
+- 0a16993220f597a672e8c5c6c0b79a9ea8cd747a / b748af7498a53d6db8debc4dcbf0c2adf3dae96b: coalesced mirrors and generation-bound metadata.
+- 9e068451750aa5e83d982e51df2f6d2b972ee3ae: MIDI preparation before handoff, lifecycle checkpoints (MIDI module was updated separately before core).
+- 27db94c6676b2ad4857327a0218c1e18fd8972e2 / 0f288ffe8ec751cb4fff0ef4edca7e6095e44d71: candidate identity and preview diagnostics; device QA and SW status added in accompanying commits.
+- 6a2f975f8c0aefc0859f6bc74ee401cd7be84a50: extend existing actual Chromium suite; adjust current candidate version checks.
+- 57170e6391dfac559ca82e440bd5eae85c1dbb1d: fix post-restore overwrite of saved shuffle sequence and stale IDB status.
+- 8e7dd3d7ee8ac5dedb6093559068570a5f11e8cc / 5aadf4e2839db206a8fc246ed564326daa9b66bd: queue-first fallback, manual Next, redacted build/browser identifiers.
+- af684daaa7d0732f8ebdbe592aeff9e1a401c70f / 3a995c9d0a4a5cc7427a425356ab7de67b296901: diagnostic whitelist, pause/position guards, shell status.
+- 135cdfd1809b54d7f208fe07c86290502a377788: enhanced isolated fixture; 07769753064ceaa1cd67797e86256eb374c09dfa: manifest asset alignment.
+- dea2e15136776aded6c50b62b90a37890e60c9ce / a7633d955b3ce88e7d1f7e017e098dc9d57fc15d: bounded automatic skip across shuffle repeat-all and final source test.
+
+### Actual test results and limits
+- [x] 29 assertions in tests/playback-specification.test.mjs executed against retrieved current app-core functions using an isolated JavaScript runner. All passed, including startup, modes, exact surviving shuffle IDs, missing target retention, stale generation, MIDI prep/commit, no autoplay, coalesced mirror, clear and bounded skip.
+- [x] All six existing onda-regression.test.mjs test bodies executed with in-memory Node/browser API substitutes in the isolated JS runner; passed. This is not a literal npm test invocation or real Chromium execution. The lifecycle and device checklist expectations were updated to match the original specification, not weakened. Ten JavaScript source/fixture files and isolated HTML fixture script parsed.
+- [x] Existing .github/workflows/onda-regression.yml found: runs npm test and actual Chromium smoke on main pushes and PRs. New tests are included via existing glob. Current combined commit statuses returned: []. No successful CI run is claimed from this result.
+- [x] GitHub compare confirms v3.53→v3.54 app-core +83/-9, media-session +1/-6; v3.54→v3.55 core +91/-1, media-session +4/-1; relevant source paths audited, not a complete historical runtime bisect.
+- [ ] Actual Chromium regression job results, failed install, cold restart and staged upgrade must be verified. Local environment has Node/Chromium but getent hosts github.com returned no address; cannot clone full source. No physical Android or live deployment evidence.
+- [ ] Execute exact historical v3.53/54/55 and independent P0 variant tests, then physical mid-track lock/app-switch (30 minutes each), five transitions, Bluetooth and speaker, media card, offline and competing audio focus cases. Fixture offers component variants; it does not claim to run exact historical full apps.
+
+### Deviations and release decision
+The original sequence required a baseline capture and separate P0 A/B tests before combining changes. Earlier commits applied experimental fixes and bumped v3.56 before that gate. That sequence cannot be retrospectively satisfied; this remains a documented deviation, not an approved release. Do not equate 29 isolated assertions with phone acceptance. No second-element preload, forced wake lock, silent audio, OS/battery workaround or native rewrite was introduced; these remain conditional/forbidden per the original plan. Main contains candidate source; do not make further release version bump or mark P0 resolved until real-browser and physical gates pass. No user's library, cached audio or browser profile was accessed or deleted.
