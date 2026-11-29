@@ -256,3 +256,7 @@ The original sequence required a baseline capture and separate P0 A/B tests befo
 
 ## Candidate version update — 29 November 12:00 Berlin
 At user request, the current candidate is now v3.60 / uat-20261129-r2. Page, worker, manifest, diagnostics and applicable test version references updated and verified. Outstanding Chromium and physical Android acceptance gates remain open.
+
+
+## Physical device feedback — 29 November 13:17–13:19 Berlin
+User reports v3.60 still stops when Onda is not open/foreground, apparently coinciding with background app sleep, and resumes on foreground (prior report). User says it was less severe before recent changes. Treat UAT-PLAY-001 as FAIL on reported current candidate, not resolved. Actual active engine/worker and trace not yet supplied; OS suspension versus application regression remains undetermined. Prioritize controlled comparison of earlier working build, v3.53 visual, v3.54 native, v3.55 and current native/visual paths on isolated synthetic media, preserving current library and independent confirmed fixes. Do not layer a keep-alive hack on top before isolation. Current source inspection confirms the implemented architecture and foreground-only visual resume guard; neither establishes Android background continuity. No production code change in this review.
