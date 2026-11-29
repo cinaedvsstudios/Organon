@@ -350,3 +350,7 @@ User reports v3.62 Save button appears as white square and does nothing; v3.62 s
 
 ## Candidate v3.64 — engine tap and visible confirmation
 User reports v3.63 button does not produce any screen change or toast. Acceptance FAIL. GitHub Pages deployed v3.63 successfully (13:13:56 UTC); isolated tests passed but actual Chromium smoke timed out waiting for complete startup, before reaching switch test (run 46266296274). Exact device cause not established. Bind engine controls beside working settings toggle instead of after queue/layout initialization; pointerup and keyboard/click fallback deduplicated. Show persistent inline feedback, reopen Settings after controlled reload with a verified success receipt and green button, or an explicit initialization error if the core never binds. Added first-run mobile touch test before broad smoke and browser exception logging. No user storage deletion or change to audio graph/background behavior. Next: read actual Chromium job log and verify targeted test plus physical phone. Do not mark accepted until verified.
+
+
+## Candidate v3.65 — track action menu layout
+User requested the two bottom actions in the three-dot menu on one row. Export audio file and Remove from queue now share two equal-width columns, while Play Next and Move to end of queue remain full-width. Existing action handlers and disabled conditions are unchanged; this is a CSS-only behavior change with aligned release identifiers. Device visual verification pending.

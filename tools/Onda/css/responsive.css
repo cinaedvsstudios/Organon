@@ -2553,3 +2553,10 @@ body #tab-library[data-playback-view="queue"] .now-playing-queue-row .btn-onda-t
 #modal-track-actions .modal-body { max-height:60dvh; overflow-y:auto; overscroll-behavior:contain; }
 #modal-track-actions #onda-track-action-list { min-width:0; width:100%; }
 #modal-track-actions .onda-track-menu-action { width:100%; white-space:normal; overflow-wrap:anywhere; }
+
+/* Track More menu: retain two full-width queue actions and pair the final two. */
+#modal-track-actions #onda-track-action-list { grid-template-columns:repeat(2,minmax(0,1fr)); }
+#modal-track-actions .onda-track-menu-action:nth-child(-n+2) { grid-column:1/-1; }
+#modal-track-actions .onda-track-menu-action:nth-child(n+3) { min-width:0; gap:5px; padding:8px; align-items:center; }
+#modal-track-actions .onda-track-menu-action:nth-child(n+3) span:first-child { flex:0 0 16px; width:16px; }
+#modal-track-actions .onda-track-menu-action:nth-child(n+3) span:last-child { min-width:0; overflow-wrap:normal; }
