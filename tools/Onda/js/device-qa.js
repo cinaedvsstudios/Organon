@@ -13,6 +13,15 @@
     const STATUSES = new Set(['not-tested', 'pass', 'fail', 'blocked']);
     const CHECKS = Object.freeze([
         ['saved-audio', 'Saved track plays after reload'],
+        ['background-lock', '30 minutes continuous mid-track lock-screen playback'],
+        ['background-switch', '30 minutes playback while using other apps'],
+        ['five-transitions', 'Five consecutive local tracks including transitions'],
+        ['offline-cold', 'Cold offline restart and saved track playback'],
+        ['offline-transitions', 'Five local transitions in airplane mode'],
+        ['shuffle-repeat', 'Shuffle and all repeat modes survive reopening'],
+        ['position-queue', 'Saved queue, shuffle order and playback position survive reopening'],
+        ['bluetooth', 'Bluetooth media controls and playback work while locked'],
+        ['staged-update', 'Staged update and failed install preserve existing playback and data'],
         ['temporary-audio', 'Quick Play audibly plays a disposable file'],
         ['no-quick-import', 'Quick Play leaves Library, queue and cache unchanged'],
         ['main-playback', 'Main Play stops temporary preview'],
