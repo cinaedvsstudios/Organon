@@ -116,7 +116,7 @@
         const durationScanAttempted = new WeakSet();
         let marqueeFrame = 0;
         let marqueeResizeTimer = 0;
-        const ONDA_VERSION = 'v3.62';
+        const ONDA_VERSION = 'v3.63';
         const ONDA_BUILD_ID = 'uat-20261129-r2';
         let playbackBuildStatus = {page:ONDA_VERSION, buildId:ONDA_BUILD_ID, engine:nativeLocalPlayback?'native':'visual', worker:'unreported', pending:'unknown'};
         const DESKTOP_MODE_KEY = 'ondaForceDesktopModeV1';
@@ -7532,42 +7532,67 @@
             refreshWakeStatus();syncScreenWakeLock();
         }
         let playbackEngineSwitchPending = false;
+        let playbackEngineSwitchMessage = '';
         function refreshPlaybackEngineChoice(resetSelection = false) {
             const select=document.getElementById('onda-background-mode'),status=document.getElementById('onda-background-mode-status'),button=document.getElementById('onda-apply-background-mode');
             if (select && resetSelection) select.value=readPlaybackEnginePreference();
             const selected=select?.value || readPlaybackEnginePreference();
             const needsSwitch=selected!==initialPlaybackEngine || selected!==readPlaybackEnginePreference();
-            if (button) button.disabled=playbackEngineSwitchPending || !needsSwitch;
+            if (button) { button.disabled=playbackEngineSwitchPending; button.textContent=playbackEngineSwitchPending?'Switching…':'Save & switch engine'; }
             if (select) select.disabled=playbackEngineSwitchPending;
-            if (status) status.textContent=(nativeLocalPlayback?'Active: native audio.':'Active: full visualiser engine.')+(playbackEngineSwitchPending?' Saving and switching…':needsSwitch?' Press Save & switch engine to apply.':'');
+            if (status) status.textContent=(nativeLocalPlayback?'Active: native audio.':'Active: full visualiser engine.')+' '+(playbackEngineSwitchMessage || (needsSwitch?'Press Save & switch engine to apply.':'Selected engine is already active.'));
         }
         async function applyPlaybackEngineChoice() {
             if (playbackEngineSwitchPending) return;
             const selected=document.getElementById('onda-background-mode')?.value;
             if (!['auto','native','visual'].includes(selected)) return;
-            if (selected===initialPlaybackEngine && selected===readPlaybackEnginePreference()) return;
-            if (libraryRestorePending) { showToast('Library is still loading. Try again when ready.'); return; }
+            if (selected===initialPlaybackEngine && selected===readPlaybackEnginePreference()) {
+                playbackEngineSwitchMessage='This engine is already active.';
+                refreshPlaybackEngineChoice();
+                return;
+            }
+            if (libraryRestorePending) {
+                playbackEngineSwitchMessage='Library is still loading. Tap again when it is ready.';
+                refreshPlaybackEngineChoice();
+                return;
+            }
             playbackEngineSwitchPending=true;
+            playbackEngineSwitchMessage='Switching engine…';
             refreshPlaybackEngineChoice();
             try {
-                localStorage.setItem(PLAYBACK_ENGINE_KEY,selected);
-                if (localStorage.getItem(PLAYBACK_ENGINE_KEY)!==selected) throw new Error('Engine preference not saved');
-                window.OndaQuickPlay?.stop?.();
-                pauseAudio();
-                checkpointPlaybackQueue();
-                saveLocalUiStateCheckpoint('engine-switch');
+                // Do not generate a new catalogue save just to change a device preference.
+                // A dirty catalogue is already synchronously autosaved locally. Only wait
+                // for its existing IDB mirror if no durable local copy can be verified.
                 if (libraryRevision!==mirroredLibraryRevision) {
-                    const saved=await flushActiveLibraryState('engine-switch-flush');
-                    if (saved!==true) throw new Error('Library save did not finish');
+                    const localSaved=lastLibraryPayloadText && [LIBRARY_AUTOSAVE_KEY,LIBRARY_AUTOSAVE_BACKUP_KEY,LIBRARY_LAST_GOOD_KEY].some(key=>{
+                        try { return localStorage.getItem(key)===lastLibraryPayloadText; } catch (_) { return false; }
+                    });
+                    if (!localSaved) {
+                        playbackEngineSwitchMessage='Finishing existing library save before switching…';
+                        refreshPlaybackEngineChoice();
+                        let timeout;
+                        try {
+                            const saved=await Promise.race([flushActiveLibraryState('pagehide-flush'),new Promise(resolve=>{timeout=setTimeout(()=>resolve(false),5000);})]);
+                            if (saved!==true) throw new Error('Existing library save could not be verified. No restart performed.');
+                        } finally { clearTimeout(timeout); }
+                    }
                 }
-                // A media element connected to WebAudio cannot be returned to native
-                // output by disconnecting its nodes. Reinitialize once, without autoplay.
+                localStorage.setItem(PLAYBACK_ENGINE_KEY,selected);
+                if (localStorage.getItem(PLAYBACK_ENGINE_KEY)!==selected) throw new Error('Engine preference could not be saved.');
+                window.OndaQuickPlay?.stopForMainPlayback?.();
+                pauseAudio();
+                checkpointPlaybackPosition(true);
+                checkpointPlaybackQueue();
+                playbackEngineSwitchMessage='Saved. Restarting Onda…';
+                refreshPlaybackEngineChoice();
+                // Recreate the media element and graph once, without autoplay.
                 window.location.reload();
             } catch (error) {
                 console.warn('Could not apply playback engine:',error);
                 playbackEngineSwitchPending=false;
+                playbackEngineSwitchMessage=error?.message || 'Could not switch engine. Please try again.';
                 refreshPlaybackEngineChoice();
-                showToast('Could not switch engine safely. Please try again.');
+                showToast(playbackEngineSwitchMessage);
             }
         }
         function refreshPlaybackEngineSetting(resetSelection = false){
@@ -7891,7 +7916,7 @@
         window.addEventListener('pagehide',()=>{const lock=screenWakeLock;screenWakeLock=null;if(lock&&!lock.released)lock.release().catch(()=>{});});
         document.documentElement.dataset.ondaPlaybackEngine=nativeLocalPlayback?'native':'visual';
         refreshPlaybackEngineSetting(true);
-        safeBind('onda-background-mode','change',()=>refreshPlaybackEngineChoice());
+        safeBind('onda-background-mode','change',()=>{playbackEngineSwitchMessage='';refreshPlaybackEngineChoice();});
         safeBind('onda-apply-background-mode','click',()=>applyPlaybackEngineChoice());
         document.addEventListener('click', (e) => { document.querySelectorAll('.library-action-group[open]').forEach(menu => { if (!menu.contains(e.target)) menu.removeAttribute('open'); }); }, true);
 
