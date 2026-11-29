@@ -168,3 +168,21 @@ This is a testable regression reversal, not a confirmed fix. Native mode should 
 5. Implement B prepare/commit and preload if transition gap reproduced; regression-test MIDI, streams, preview, manual skip, clear queue, shuffle/repeat.
 6. Verify E offline/update integrity and physical Android acceptance. Record each commit and results in this document. Do not label P0 resolved without device evidence.
 Source inspection completed for listed core ranges, current media-session and full SW; diagnostics module interfaces and complete pause call graph still require review during implementation. No production code changed.
+
+## Independent Gemini review — 29 November 11:14 Berlin
+User supplied Gemini report "Onda Android Chrome Background Audio Investigation.txt". Gemini explicitly could not access repository or existing UAT; its recommendations are independent architecture/symptom analysis, not a source audit. It corroborates persistent native element, stable blob ownership, event-driven transport, avoiding background pause/load/play loops, truthful Media Session state, and no mandatory wake lock/network/battery workaround. Correct its classification: native mode exists in source but actual device engine remains unverified. Recent worsening is temporal association, not proof of client-side cause.
+### Additional leads (reported by Gemini; not independently verified)
+- https://issues.chromium.org/issues/40743064 MediaSession state/position issues.
+- https://issues.chromium.org/issues/40946745 WebView audio focus; distinguish WebView/video from Chrome local audio.
+- https://issuetracker.google.com/issues/514442557 lock-screen media session persistence.
+- 41132724 already recorded; MSE-specific historical issue, not direct match.
+- Experience-Monks/web-audio-player: reported RAF timing and load-after-play pitfalls.
+- BookOrbit #2124: reported Web Audio vs native element media notification distinction; repository identity needs verification.
+- https://github.com/advplyr/audiobookshelf-app/issues/1800 : reported stop/disconnect teardown vs pause behavior; native app analogy, not direct browser evidence.
+### Changes to implementation specification
+- app-core attachAudioEvents 3515–3561 and playAudio/pauseAudio 4597–4638: add explicit pause reason and source generation, intent state and event timing; an intentionalPause boolean alone cannot reliably attribute browser pauses (async events, stale intent, source swaps). Instrument every application pause/stop/load/src mutation, then correlate with events. Capture paused, currentTime, readyState, networkState, muted, volume, error code and visibility. Do not log src or error messages containing private paths/URLs. Include freeze/resume/pagehide events, no periodic background watchdog.
+- Prioritize a single long cached track with no queue transition, no competing audio and no user pause, lock/switch after stable playing. Compare before/after elapsed wall time and media time, event order and app pause reason. Track transition refactor remains a separate test, not primary explanation for mid-song stop.
+- Gemini's sample OndaAudioController is illustrative, not drop-in: Onda already has persistent local/stream elements and Media Session handlers; replacing controller would risk MIDI, preview, queue and storage regressions. Sample lacks async generation guard, robust play rejection in playBlob, full transport handlers, and logs raw src; do not copy wholesale. preload=auto is a browser hint, not a guarantee or background fix. Keep existing native path and integrate only targeted improvements.
+- Notification disappearance may be downstream of playback interruption, not cause. Metadata alone does not maintain OS foreground service. Do not infer pause=true for every pipeline stall; measure.
+- Permanent web solution is an objective, not guaranteed by sample code. Physical Android gate remains open.
+No production changes. Independent review integrated; additional issue links are research leads pending verification.
