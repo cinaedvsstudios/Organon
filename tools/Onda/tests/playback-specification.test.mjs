@@ -55,6 +55,35 @@ async function runPlaybackSpecification(source) {
     const first=mirrorEnv.mirrorLibraryRevision({},'{}','test',1);const second=mirrorEnv.mirrorLibraryRevision({},'{}','hide',1);
     check(first===second&&mirrorEnv.count()===1,'dirty flush coalesces same in-flight revision');
     mirrorEnv.release();await first;check(mirrorEnv.revision()===1,'successful mirror advances durable revision');
+    const startup=section("        let startupPlayPending = false;", "        // --- 4. PLAYBACK TRANSPORT");
+    function makeStartup(initial, tracks, fail=[], initialQueue=[]){
+        return new Function('initial','tracks','fail','initialQueue',`
+            const store=new Map(Object.entries(initial)),localStorage={getItem:k=>store.get(k)||null};
+            const LAST_PLAYED_TRACK_KEY='last',LAST_POSITION_KEY='position';
+            let trackLoadRequestId=0,currentFile=null,playlistTracks=initialQueue.map(name=>({name})),isShuffle=false;
+            const virtualLibrary=Object.fromEntries(tracks.map(id=>[id,{id,streamUrl:id==='stream'?'https://example.invalid':null}]));
+            let resolveLibrary,prepared=[],commits=[],plays=0,notices=[];
+            const persistentLibraryReady=new Promise(r=>resolveLibrary=r);
+            const restorePlaybackQueueSnapshot=()=>{},getTrackId=f=>f?.name,createPlayableTrackFromMeta=m=>({name:m.id}),shuffleIndexes=a=>a;
+            const prepareTrack=async (file,generation)=>{prepared.push(file.name);if(fail.includes(file.name))return {status:'missing'};return {status:'ready',file,generation}};
+            const commitPreparedTrack=async (p,opts)=>{if(p.generation!==trackLoadRequestId)return {status:'stale'};currentFile=p.file;commits.push({id:p.file.name,...opts});return {status:'ready'}};
+            const playAudio=async()=>{plays++;return true},showToast=m=>notices.push(m);
+        `+startup+`return {resolveLibrary,prepareStartupCandidate,restoreLastPlayedTrack,clear:()=>{trackLoadRequestId++;currentFile=null;playlistTracks=[];store.delete('last')},state:()=>({prepared,commits,plays,notices,queue:playlistTracks.map(getTrackId),current:currentFile?.name})};`)(initial,tracks,fail,initialQueue);
+    }
+    const saved=makeStartup({last:'a',position:'{"id":"a","time":7}'},['a','b']);
+    saved.resolveLibrary();await saved.prepareStartupCandidate();
+    check(saved.state().current==='a'&&saved.state().plays===0&&saved.state().commits[0].autoplay===false&&saved.state().commits[0].position===7,'startup prepares saved source and position without autoplay');
+    const fallback=makeStartup({last:'missing'},['missing','stream','b'],['missing'],['missing','b']);
+    const tap=fallback.restoreLastPlayedTrack();const duplicate=await fallback.restoreLastPlayedTrack();
+    check(duplicate.status==='loading','rapid startup taps coalesce before library hydration');
+    fallback.resolveLibrary();check((await tap).status==='ready'&&fallback.state().plays===1&&fallback.state().current==='b'&&!fallback.state().prepared.includes('stream'),'missing source falls back to local queue; skips streams');
+    const cleared=makeStartup({},['a']);cleared.resolveLibrary();await Promise.resolve();
+    check(cleared.state().queue.length===0&&cleared.state().plays===0,'cleared or new queue is not populated automatically');
+    check((await cleared.restoreLastPlayedTrack()).status==='ready'&&cleared.state().queue.length===1&&cleared.state().plays===1,'explicit Play after clear chooses one new library track');
+    const empty=makeStartup({},['stream']);empty.resolveLibrary();
+    check((await empty.restoreLastPlayedTrack()).status==='empty'&&empty.state().plays===0&&empty.state().notices.length===1,'empty offline library surfaces actionable failure');
+    const staleStartup=makeStartup({last:'a'},['a']);const pendingStartup=staleStartup.prepareStartupCandidate();staleStartup.clear();staleStartup.resolveLibrary();
+    check((await pendingStartup).status==='stale'&&staleStartup.state().commits.length===0,'explicit clear invalidates pending startup preparation');
     return results;
 }
 test('Onda playback specification isolated source transitions', async()=>{const source=await readFile(new URL('../js/app-core.js',import.meta.url),'utf8');const passed=await runPlaybackSpecification(source);for(const item of passed)console.log('PASS '+item);});
