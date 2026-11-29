@@ -113,7 +113,7 @@
         const durationScanAttempted = new WeakSet();
         let marqueeFrame = 0;
         let marqueeResizeTimer = 0;
-        const ONDA_VERSION = 'v3.56';
+        const ONDA_VERSION = 'v3.60';
         const ONDA_BUILD_ID = 'uat-20261129-r2';
         let playbackBuildStatus = {page:ONDA_VERSION, buildId:ONDA_BUILD_ID, engine:nativeLocalPlayback?'native':'visual', worker:'unreported', pending:'unknown'};
         const DESKTOP_MODE_KEY = 'ondaForceDesktopModeV1';
