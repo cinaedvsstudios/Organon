@@ -186,3 +186,6 @@ User supplied Gemini report "Onda Android Chrome Background Audio Investigation.
 - Notification disappearance may be downstream of playback interruption, not cause. Metadata alone does not maintain OS foreground service. Do not infer pause=true for every pipeline stall; measure.
 - Permanent web solution is an objective, not guaranteed by sample code. Physical Android gate remains open.
 No production changes. Independent review integrated; additional issue links are research leads pending verification.
+
+## Implementation log — 29 November 11:16 Berlin
+- UAT-PLAY-002: Shuffle/repeat persistence implemented in app-core.js, commit d436499a20024854cf285e7e99e6fd88afd5c78f. Added validated localStorage read before control initialization and writes in both setters; invalid/unavailable storage falls back safely. Exact source readback verified. Runtime/browser tests and coordinated shell version bump pending; not yet marked UAT passed. No background playback changes in this commit.
