@@ -3555,6 +3555,29 @@
                 handleTrackEnded(audioObj);
             });
         }
+        // Opt-in bounded playback trace; no media URLs or filenames.
+        const playbackTrace = [];
+        function tracePlayback(event, audio = activeAudio) {
+            try {
+                if (localStorage.getItem('ondaPlaybackTraceEnabled') !== '1') return;
+                playbackTrace.push({ event, at: Date.now(), hidden: document.hidden,
+                    native: nativeLocalPlayback, generation: trackLoadRequestId,
+                    paused: audio?.paused, time: audio?.currentTime,
+                    ready: audio?.readyState, network: audio?.networkState,
+                    error: audio?.error?.code });
+                if (playbackTrace.length > 200) playbackTrace.shift();
+            } catch (_) {}
+        }
+        window.OndaPlaybackTrace = { read: () => playbackTrace.slice(), clear: () => { playbackTrace.length = 0; } };
+        for (const audio of [localAudio, streamAudio]) {
+            for (const event of ['playing','pause','waiting','stalled','suspend','error','emptied','ended']) {
+                audio.addEventListener(event, () => tracePlayback(event, audio));
+            }
+        }
+        document.addEventListener('visibilitychange', () => tracePlayback('visibilitychange'));
+        document.addEventListener('freeze', () => tracePlayback('freeze'));
+        document.addEventListener('resume', () => tracePlayback('resume'));
+        window.addEventListener('pagehide', () => tracePlayback('pagehide'));
         attachAudioEvents(localAudio);
         attachAudioEvents(streamAudio);
 
@@ -3951,13 +3974,6 @@
         async function loadTrack(file) {
             const finishTrackResolve = window.OndaDiagnostics?.begin('track-resolve');
             const requestId = ++trackLoadRequestId;
-            currentFile = file;
-            if (localAudio.src && localAudio.src.startsWith('blob:')) URL.revokeObjectURL(localAudio.src);
-            localAudio.removeAttribute('src');
-
-            if (window.OndaMidi) window.OndaMidi.stopForTrackChange();
-            localAudio.pause();
-            streamAudio.pause();
 
             const key = file.name || file.libraryId || file.id;
             const fileLooksMidi = Boolean(window.OndaMidi?.isMidiTrack(file)) || /\.(mid|midi)$/i.test(String(file.fileName || file.name || ''));
@@ -3978,6 +3994,26 @@
 
             const meta = virtualLibrary[key];
             const isMidi = fileLooksMidi || meta.sourceType === 'midi' || Boolean(window.OndaMidi?.isMidiTrack(meta));
+            const isLocal = !isMidi && !((file.streamUrl || meta.streamUrl) && (file.sourceType === 'stream' || meta.sourceType === 'stream'));
+            if (isLocal && !file.blobFile && !meta.blobFile) {
+                const prepared = await hydrateLocalAudioBlob(key);
+                if (requestId !== trackLoadRequestId) return;
+                if (!prepared) {
+                    showToast('Saved audio unavailable. Tap Reconnect to choose the file again.');
+                    return;
+                }
+                file.blobFile = prepared;
+            }
+            tracePlayback('app-source-commit');
+            const previousLocalUrl = localAudio.src;
+            if (window.OndaMidi) window.OndaMidi.stopForTrackChange();
+            if (!isLocal) {
+                localAudio.pause();
+                localAudio.removeAttribute('src');
+                if (previousLocalUrl.startsWith('blob:')) URL.revokeObjectURL(previousLocalUrl);
+            }
+            streamAudio.pause();
+            currentFile = file;
             currentFile.name = key;
             rememberRecentTrack(key);
 
@@ -4044,10 +4080,8 @@
                     showToast('Saved audio unavailable. Tap Reconnect to choose the file again.');
                     return;
                 }
-                if (activeAudio.src && activeAudio.src.startsWith('blob:')) {
-                    URL.revokeObjectURL(activeAudio.src);
-                }
                 activeAudio.src = URL.createObjectURL(blob);
+                if (previousLocalUrl.startsWith('blob:')) URL.revokeObjectURL(previousLocalUrl);
                 if(nativeLocalPlayback)localAudio.volume=Math.min(1,Math.max(0,Number(volSlider.value)||0));else initAudioEngine();
             }
 
@@ -4668,6 +4702,7 @@
         }
 
         function pauseAudio() {
+            tracePlayback('app-pause');
             activeAudio.pause();
             syncScreenWakeLock();
             isPlaying = false;
