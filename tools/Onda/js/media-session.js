@@ -14,6 +14,7 @@
     let stableMetadata = null;
     let stableTrack = null;
     let stableAudio = null;
+    let stableGeneration = null;
 
     function getActiveAudioElement() {
         const temporary = window.OndaQuickPlay?.getActiveAudio?.();
@@ -26,7 +27,7 @@
         if (temporary) return temporary;
         try {
             if (!currentFile?.name || !virtualLibrary) return null;
-            return virtualLibrary[currentFile.name] || null;
+            return virtualLibrary[currentFile.name] || (committedPlaybackMetadata?.id === currentFile.name ? committedPlaybackMetadata : null);
         } catch (error) {
             return null;
         }
@@ -71,9 +72,10 @@
         let meta = getCurrentTrackMeta();
         const audio = getActiveAudioElement();
         const track = window.OndaQuickPlay?.getActiveAudio?.() || currentFile;
-        if (meta) { stableMetadata = {...meta}; stableTrack = track; stableAudio = audio; }
-        else if (track && track === stableTrack && audio === stableAudio) meta = stableMetadata;
-        else { stableMetadata = null; stableTrack = null; stableAudio = null; }
+        const generation = window.OndaQuickPlay?.getActiveAudio?.() ? null : committedSourceGeneration;
+        if (meta) { stableMetadata = {...meta}; stableTrack = track; stableAudio = audio; stableGeneration = generation; }
+        else if (track && track === stableTrack && audio === stableAudio && generation === stableGeneration) meta = stableMetadata;
+        else { stableMetadata = null; stableTrack = null; stableAudio = null; stableGeneration = null; }
         if (!meta) {
             if(lastMetadataKey && !currentFile && !window.OndaQuickPlay?.getActiveAudio?.()){lastMetadataKey='';try{navigator.mediaSession.metadata=null;navigator.mediaSession.setPositionState?.();}catch(_){}}
             return;
