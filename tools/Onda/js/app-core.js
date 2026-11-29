@@ -3631,7 +3631,7 @@
         }
 
         function handleTrackEnded(audioObject) {
-            if (!audioObject || audioObject !== activeAudio) return;
+            if (!audioObject || audioObject !== activeAudio || !playbackIntent) return;
             if (isRepeatOne || (playlistTracks.length === 1 && isRepeatAll)) {
                 restartCurrentTrack(audioObject); return;
             }
@@ -3672,9 +3672,24 @@
         }
         // Opt-in bounded playback trace; no media URLs or filenames.
         const playbackTrace = [];
+        const traceEventPattern = /^(?:play|playing|pause|waiting|stalled|suspend|ended|error|emptied|visibilitychange|freeze|resume|pageshow|pagehide|controllerchange|context-statechange|wake-lock-acquired|wake-lock-released|library-serialize|midi-load-error|app-[a-z-]+|play-rejected:(?:NotAllowedError|NotSupportedError|AbortError|Other))$/;
+        function safePlaybackTrace(value) {
+            if (!Array.isArray(value)) return [];
+            return value.slice(-200).filter(e=>e && typeof e.event==='string' && traceEventPattern.test(e.event)).map(e=>{
+                const safe={event:e.event};
+                for(const k of ['at','generation','sourceGeneration','volume','time','ready','network','error','durationMs','payloadChars']) if(Number.isFinite(e[k])) safe[k]=e[k];
+                for(const k of ['hidden','native','active','wakeLock','muted','intendedPlaying','observedPlaying','paused']) if(typeof e[k]==='boolean') safe[k]=e[k];
+                if(['local','stream','midi','preview'].includes(e.sourceType))safe.sourceType=e.sourceType;
+                if(['suspended','running','closed','interrupted'].includes(e.engineState))safe.engineState=e.engineState;
+                if(['none','paused','playing'].includes(e.mediaSessionState))safe.mediaSessionState=e.mediaSessionState;
+                if(typeof e.build==='string'&&/^v\d+\.\d+(?:\.\d+)?$/.test(e.build))safe.build=e.build;
+                if(typeof e.buildId==='string'&&/^uat-\d{8}-r\d+$/.test(e.buildId))safe.buildId=e.buildId;
+                return safe;
+            });
+        }
         function tracePlayback(event, audio = activeAudio, metrics = {}) {
             try {
-                if (localStorage.getItem('ondaPlaybackTraceEnabled') !== '1' && !window.OndaDiagnostics?.isEnabled?.()) return;
+                if (!traceEventPattern.test(event) || (localStorage.getItem('ondaPlaybackTraceEnabled') !== '1' && !window.OndaDiagnostics?.isEnabled?.())) return;
                 playbackTrace.push({ event, at: Date.now(), hidden: document.hidden,
                     native: nativeLocalPlayback, generation: trackLoadRequestId,
                     engineState: audioCtx?.state || null, active: audio === activeAudio,
@@ -3689,7 +3704,7 @@
                 if (['visibilitychange','freeze','pagehide','pause','error'].includes(event)) { try { sessionStorage.setItem('ondaPlaybackTraceSnapshotV1', JSON.stringify(playbackTrace)); } catch (_) {} }
             } catch (_) {}
         }
-        window.OndaPlaybackTrace = { record: tracePlayback, buildStatus: () => ({...playbackBuildStatus}), read: () => playbackTrace.slice(), previous: () => { try { return JSON.parse(sessionStorage.getItem('ondaPlaybackTraceSnapshotV1') || '[]'); } catch (_) { return []; } }, clear: () => { playbackTrace.length = 0; try { sessionStorage.removeItem('ondaPlaybackTraceSnapshotV1'); } catch (_) {} }, enable: () => localStorage.setItem('ondaPlaybackTraceEnabled','1'), disable: () => localStorage.removeItem('ondaPlaybackTraceEnabled') };
+        window.OndaPlaybackTrace = { record: tracePlayback, buildStatus: () => ({...playbackBuildStatus}), read: () => safePlaybackTrace(playbackTrace), previous: () => { try { return safePlaybackTrace(JSON.parse(sessionStorage.getItem('ondaPlaybackTraceSnapshotV1') || '[]')); } catch (_) { return []; } }, clear: () => { playbackTrace.length = 0; try { sessionStorage.removeItem('ondaPlaybackTraceSnapshotV1'); } catch (_) {} }, enable: () => localStorage.setItem('ondaPlaybackTraceEnabled','1'), disable: () => localStorage.removeItem('ondaPlaybackTraceEnabled') };
         for (const audio of [localAudio, streamAudio]) {
             for (const event of ['play','playing','pause','waiting','stalled','suspend','error','emptied','ended']) {
                 audio.addEventListener(event, () => tracePlayback(event, audio));
@@ -3708,6 +3723,7 @@
         [localAudio, streamAudio].forEach(audioObj => {
             audioObj.addEventListener('pause', (e) => {
                 if (e.target === activeAudio && audioObj.paused) {
+                    checkpointPlaybackPosition(true);
                     isPlaying = false;
                     btnPlay.textContent = '🧿';
                     btnPlay.classList.remove('active-state');
@@ -7450,7 +7466,8 @@
                         channel.port1.onmessage = event => {clearTimeout(timer);channel.port1.close();resolve(event.data?.build || 'unreported');};
                         worker.postMessage({type:'ONDA_BUILD_STATUS'},[channel.port2]);
                     });
-                    playbackBuildStatus = {...playbackBuildStatus, worker:/^v\d+\.\d+(?:\.\d+)?(?: \/ uat-\d{8}-r\d+)?$/.test(workerBuild)?workerBuild:'unreported', pending:reg.waiting?'waiting':reg.installing?'installing':'none'};
+                    const shellCaches = typeof caches !== 'undefined' ? (await caches.keys().catch(()=>[])).filter(name=>/^onda-(?:static|staged)-shell-v\d+\.\d+(?:\.\d+)?$/.test(name)) : [];
+                    playbackBuildStatus = {...playbackBuildStatus, shellCaches, worker:/^v\d+\.\d+(?:\.\d+)?(?: \/ uat-\d{8}-r\d+)?$/.test(workerBuild)?workerBuild:'unreported', pending:reg.waiting?'waiting':reg.installing?'installing':'none'};
                     build.textContent = 'Page '+ONDA_VERSION+' / '+ONDA_BUILD_ID+' · worker '+playbackBuildStatus.worker+' · '+playbackBuildStatus.pending;
                 }).catch(()=>{});
             }
