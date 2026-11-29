@@ -37,6 +37,7 @@
         let playlistTracks = [];
         let pendingPlayNextIds = [];
         let shuffleDisplayIds = [];
+        let suppressQueueAutoScroll = false;
         let currentTrackIndex = -1;
         let currentFile = null;
         let trackLoadRequestId = 0;
@@ -3661,13 +3662,13 @@
             try { localStorage.removeItem(LAST_POSITION_KEY); } catch (_) {}
         }
 
-        function peekNextTrackIndex({ignoreRepeatOne = false} = {}) {
+        function peekNextTrackIndex({ignoreRepeatOne = false, allowShuffleWrap = true} = {}) {
             if (isRepeatOne && !ignoreRepeatOne) return currentTrackIndex;
             const priority = reconcilePlayNext().map(id=>playlistTracks.findIndex(t=>getTrackId(t)===id)).find(i=>i>=0&&i!==currentTrackIndex);
             if(priority!==undefined) return priority;
             if (isShuffle) {
                 if (shuffleSignature !== getPlaylistSignature()) resetShuffleQueue(currentTrackIndex);
-                if (!shuffleQueue.length && isRepeatAll) resetShuffleQueue(currentTrackIndex);
+                if (!shuffleQueue.length && isRepeatAll && allowShuffleWrap) resetShuffleQueue(currentTrackIndex);
                 return shuffleQueue.find(i => i !== currentTrackIndex && i >= 0 && i < playlistTracks.length) ?? -1;
             }
             return currentTrackIndex + 1 < playlistTracks.length ? currentTrackIndex + 1 : isRepeatAll ? 0 : -1;
@@ -4262,7 +4263,8 @@
             target.playbackRate = parseFloat(speedSlider.value);
             tracePlayback('app-source-commit', target);
             rememberRecentTrack(key);
-            updateMetadataUI();
+            suppressQueueAutoScroll = manualQueuePlay;
+            try { updateMetadataUI(); } finally { suppressQueueAutoScroll = false; }
             checkpointPlaybackQueue();
             window.OndaMediaSession?.refresh?.();
             startVisualizer();
@@ -4500,7 +4502,7 @@
             if (isShuffle && shuffleSignature !== getPlaylistSignature()) resetShuffleQueue(selectedIndex);
             const upcoming = isShuffle ? shuffleQueue.filter(index => index !== selectedIndex && index >= 0 && index < ids.length) : [];
             const shownOrder = isShuffle ? getStableShuffleDisplayIds().map(id=>ids.indexOf(id)).filter(i=>i>=0) : originalOrder;
-            const nextIndex = peekNextTrackIndex();
+            const nextIndex = peekNextTrackIndex({allowShuffleWrap:false});
             const nextMeta = nextIndex >= 0 ? (virtualLibrary[ids[nextIndex]] || queue[nextIndex]) : null;
         
             if (pills) {
@@ -4522,6 +4524,8 @@
                 }
             }
         
+            const queueScroller = panel.closest('#tab-library[data-playback-view="queue"]');
+            const priorScroll = queueScroller?.scrollTop;
             panel.hidden = false;
             panel.replaceChildren();
         
@@ -4617,6 +4621,7 @@
                 const row = button?.closest('[data-queue-index]');
                 if (!button || !row) return;
                 const targetIndex = Number(row.dataset.queueIndex);
+                if (row.dataset.trackId !== getTrackId(playlistTracks[targetIndex])) return;
                 if (!Number.isInteger(targetIndex) || targetIndex < 0 || targetIndex >= playlistTracks.length) return;
                 const id = getTrackId(playlistTracks[targetIndex]);
                 if (!id) return;
@@ -4666,6 +4671,7 @@
                 }
             });
             panel.appendChild(list);
+            if (queueScroller && Number.isFinite(priorScroll)) queueScroller.scrollTop = priorScroll;
             window.OndaDebug = window.OndaDebug || {};
             window.OndaDebug.nowPlayingQueue = {
                 playlist: name || null,
@@ -4769,7 +4775,7 @@
             updateNowPlayingPlaylistPanel();
             renderPlaylistDetailPanel();
             renderLibraryManager();
-            scrollCurrentTrackRowsIntoView('metadata-update');
+            if (!suppressQueueAutoScroll) scrollCurrentTrackRowsIntoView('metadata-update');
         }
 
         // --- 3. WORKSPACE VIEWPORT TABS ROUTER ---
@@ -4845,7 +4851,7 @@
                 try { lastId = localStorage.getItem(LAST_PLAYED_TRACK_KEY); pos = JSON.parse(localStorage.getItem(LAST_POSITION_KEY) || 'null'); } catch (_) {}
                 const queued = [...new Set(playlistTracks.map(getTrackId).filter(Boolean))];
                 const remaining = Object.keys(virtualLibrary).filter(id => !queued.includes(id));
-                const ids = [...new Set([lastId, ...(isShuffle ? shuffleIndexes(queued) : queued), ...(isShuffle ? shuffleIndexes(remaining) : remaining)])].filter(id => id && virtualLibrary[id] && !virtualLibrary[id].streamUrl && virtualLibrary[id].sourceType !== 'reference');
+                const ids = [...new Set([lastId, ...reconcilePlayNext(), ...(isShuffle ? shuffleIndexes(queued) : queued), ...(isShuffle ? shuffleIndexes(remaining) : remaining)])].filter(id => id && virtualLibrary[id] && !virtualLibrary[id].streamUrl && virtualLibrary[id].sourceType !== 'reference');
                 for (const id of ids) {
                     if (generation !== trackLoadRequestId || currentFile) return {status:'stale'};
                     const meta = virtualLibrary[id];
@@ -5029,6 +5035,7 @@
             if (!playlistTracks.length) return;
             const index=peekNextTrackIndex({ignoreRepeatOne:true});
             if(index>=0 && index!==currentTrackIndex) return switchTrack(index);
+            if(currentTrackIndex<0) return switchTrack(0);
         }
         function formatTime(seconds) {
             if (isNaN(seconds)) return "0:00";
