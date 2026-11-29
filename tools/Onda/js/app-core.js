@@ -211,9 +211,32 @@
         const LAST_POSITION_KEY = 'ondaLastPositionV1';
         const PLAYBACK_QUEUE_KEY = 'ondaPlaybackQueueV1';
         function checkpointPlaybackQueue() {
-            try { localStorage.setItem(PLAYBACK_QUEUE_KEY, JSON.stringify({ ids: playlistTracks.map(getTrackId).filter(Boolean), playlist: currentPlaybackPlaylistName || null, upcoming: isShuffle && shuffleSignature === getPlaylistSignature() ? shuffleQueue.slice() : null })); } catch (_) {}
+            try { localStorage.setItem(PLAYBACK_QUEUE_KEY, JSON.stringify({
+                version: 1, ids: playlistTracks.map(getTrackId).filter(Boolean),
+                playlist: currentPlaybackPlaylistName || null,
+                trackId: currentFile?.name || null,
+                upcomingIds: isShuffle && shuffleSignature === getPlaylistSignature()
+                    ? shuffleQueue.map(i => getTrackId(playlistTracks[i])).filter(Boolean) : null
+            })); } catch (_) {}
+        }
+        function restorePlaybackQueueSnapshot() {
+            try {
+                const saved = JSON.parse(localStorage.getItem(PLAYBACK_QUEUE_KEY) || 'null');
+                if (!Array.isArray(saved?.ids)) return;
+                const ids = [...new Set(saved.ids.filter(id => typeof id === 'string' && virtualLibrary[id]))];
+                playlistTracks = ids.map(id => createPlayableTrackFromMeta(virtualLibrary[id]));
+                currentPlaybackPlaylistName = typeof saved.playlist === 'string' && playlists[saved.playlist] ? saved.playlist : null;
+                if (isShuffle) {
+                    resetShuffleQueue(-1);
+                    const upcoming = saved.upcomingIds || (Array.isArray(saved.upcoming) ? saved.upcoming.map(i => saved.ids[i]) : null);
+                    if (Array.isArray(upcoming)) shuffleQueue = [...new Set(upcoming.map(id => ids.indexOf(id)).filter(i => i >= 0))];
+                }
+            } catch (_) {}
         }
         let pendingResumePosition = null;
+        let playbackIntent = false;
+        let committedSourceGeneration = 0;
+        let committedPlaybackMetadata = null;
         let lastPositionCheckpoint = 0;
         function checkpointPlaybackPosition(force = false) {
             if (!currentFile?.name || activeAudio !== localAudio || !Number.isFinite(activeAudio.currentTime)) return;
@@ -1178,9 +1201,9 @@
             const existingIndex = playlistTracks.findIndex(item => getTrackId(item) === trackId);
             if (existingIndex === -1) {
                 playlistTracks.push(track);
-                if (playNow) switchTrack(playlistTracks.length - 1);
+                if (playNow) return switchTrack(playlistTracks.length - 1);
             } else if (playNow) {
-                switchTrack(existingIndex);
+                return switchTrack(existingIndex);
             }
             if (!playNow) {
                 updateNowPlayingPlaylistPanel();
@@ -3502,6 +3525,8 @@
             isRepeatOne = nextMode === 'one';
             isRepeatAll = nextMode === 'all';
             persistPlaybackModes();
+            nextPrefetch = null;
+            checkpointPlaybackQueue();
             prefetchNextLocalTrack();
             syncPlaybackModeButtons();
             updateNowPlayingPlaylistPanel();
@@ -3515,6 +3540,9 @@
                 shuffleSignature = '';
             }
             persistPlaybackModes();
+            nextPrefetch = null;
+            checkpointPlaybackQueue();
+            prefetchNextLocalTrack();
             syncPlaybackModeButtons();
             updateNowPlayingPlaylistPanel();
         }
@@ -3532,50 +3560,51 @@
         }
 
         let nextPrefetch = null;
+        function peekNextTrackIndex() {
+            if (isRepeatOne) return currentTrackIndex;
+            if (isShuffle) {
+                if (shuffleSignature !== getPlaylistSignature()) resetShuffleQueue(currentTrackIndex);
+                if (!shuffleQueue.length && isRepeatAll) resetShuffleQueue(currentTrackIndex);
+                return shuffleQueue.find(i => i !== currentTrackIndex && i >= 0 && i < playlistTracks.length) ?? -1;
+            }
+            return currentTrackIndex + 1 < playlistTracks.length ? currentTrackIndex + 1 : isRepeatAll ? 0 : -1;
+        }
         function prefetchNextLocalTrack() {
-            if (isRepeatOne || activeAudio !== localAudio || !currentFile) return;
-            const index = isShuffle
-                ? (shuffleSignature === getPlaylistSignature() ? shuffleQueue.find(i => i !== currentTrackIndex && i < playlistTracks.length) : undefined)
-                : (currentTrackIndex + 1 < playlistTracks.length ? currentTrackIndex + 1 : isRepeatAll ? 0 : undefined);
-            if (index === undefined || index === currentTrackIndex) return;
+            const index = peekNextTrackIndex();
             const id = getTrackId(playlistTracks[index]);
+            const signature = getPlaylistSignature();
             const meta = virtualLibrary[id];
-            if (!meta || meta.blobFile || meta.streamUrl || meta.sourceType !== 'local' || nextPrefetch) return;
-            const request = { id, generation: trackLoadRequestId };
+            if (nextPrefetch && (nextPrefetch.id !== id || nextPrefetch.signature !== signature || nextPrefetch.generation !== trackLoadRequestId)) nextPrefetch = null;
+            if (isRepeatOne || activeAudio !== localAudio || !currentFile || index === currentTrackIndex || !meta || meta.blobFile || meta.streamUrl || meta.sourceType !== 'local' || nextPrefetch) return;
+            const request = { id, signature, generation: trackLoadRequestId, blob: null };
             nextPrefetch = request;
-            // Read only the existing cached blob; never prompt for a file or mutate the queue.
-            idbGetAudioFile(id).then(record => {
+            request.promise = idbGetAudioFile(id).then(record => {
                 const blob = record?.file || record?.blob;
-                if (request.generation === trackLoadRequestId && virtualLibrary[id] === meta && blob && typeof blob.arrayBuffer === 'function') meta.blobFile = blob;
-            }).catch(() => {}).finally(() => { if (nextPrefetch === request) nextPrefetch = null; });
+                if (nextPrefetch === request && request.generation === trackLoadRequestId && request.signature === getPlaylistSignature() && getTrackId(playlistTracks[peekNextTrackIndex()]) === id && blob && typeof blob.arrayBuffer === 'function') request.blob = blob;
+                return request.blob;
+            }).catch(() => null);
+        }
+
+        async function advanceAfterEnd(audioObject) {
+            const seen = new Set([currentTrackIndex]);
+            while (audioObject === activeAudio && seen.size <= playlistTracks.length) {
+                const index = isShuffle ? peekNextTrackIndex() : (Math.max(...seen) + 1 < playlistTracks.length ? Math.max(...seen) + 1 : isRepeatAll ? 0 : -1);
+                if (index < 0 || seen.has(index)) break;
+                seen.add(index);
+                const result = await switchTrack(index);
+                if (result?.status === 'ready' || result?.status === 'blocked' || result?.status === 'stale') return;
+                if (isShuffle) shuffleQueue = shuffleQueue.filter(i => i !== index);
+            }
+            if (audioObject === activeAudio) stopAtPlaylistEnd(audioObject);
         }
 
         function handleTrackEnded(audioObject) {
             if (!audioObject || audioObject !== activeAudio) return;
-
-            if (isRepeatOne) {
-                restartCurrentTrack(audioObject);
-                return;
+            if (isRepeatOne || (playlistTracks.length === 1 && isRepeatAll)) {
+                restartCurrentTrack(audioObject); return;
             }
-
-            if (isShuffle) {
-                if (playlistTracks.length === 1 && isRepeatAll) {
-                    restartCurrentTrack(audioObject);
-                    return;
-                }
-                const nextIndex = takeNextShuffleIndex(isRepeatAll);
-                if (nextIndex >= 0) switchTrack(nextIndex);
-                else stopAtPlaylistEnd(audioObject);
-                return;
-            }
-
-            if (currentTrackIndex >= 0 && currentTrackIndex < playlistTracks.length - 1) {
-                switchTrack(currentTrackIndex + 1);
-            } else if (isRepeatAll && playlistTracks.length > 0) {
-                switchTrack(0);
-            } else {
-                stopAtPlaylistEnd(audioObject);
-            }
+            try { localStorage.removeItem(LAST_POSITION_KEY); } catch (_) {}
+            advanceAfterEnd(audioObject).catch(() => stopAtPlaylistEnd(audioObject));
         }
 
         // Bind playback timeline events robustly to both dual-engine elements
@@ -3620,7 +3649,7 @@
                     mediaSessionState: navigator.mediaSession?.playbackState || null,
                     wakeLock: Boolean(screenWakeLock && !screenWakeLock.released),
                     sourceType: audio === localAudio ? 'local' : audio === streamAudio ? 'stream' : 'other',
-                    muted: audio?.muted, volume: audio?.volume, intendedPlaying: isPlaying,
+                    muted: audio?.muted, volume: audio?.volume, intendedPlaying: playbackIntent, observedPlaying: isPlaying, sourceGeneration: committedSourceGeneration, build: '3.56',
                     paused: audio?.paused, time: audio?.currentTime,
                     ready: audio?.readyState, network: audio?.networkState,
                     error: audio?.error?.code });
@@ -3630,7 +3659,7 @@
         }
         window.OndaPlaybackTrace = { read: () => playbackTrace.slice(), previous: () => { try { return JSON.parse(sessionStorage.getItem('ondaPlaybackTraceSnapshotV1') || '[]'); } catch (_) { return []; } }, clear: () => { playbackTrace.length = 0; try { sessionStorage.removeItem('ondaPlaybackTraceSnapshotV1'); } catch (_) {} }, enable: () => localStorage.setItem('ondaPlaybackTraceEnabled','1'), disable: () => localStorage.removeItem('ondaPlaybackTraceEnabled') };
         for (const audio of [localAudio, streamAudio]) {
-            for (const event of ['playing','pause','waiting','stalled','suspend','error','emptied','ended']) {
+            for (const event of ['play','playing','pause','waiting','stalled','suspend','error','emptied','ended']) {
                 audio.addEventListener(event, () => tracePlayback(event, audio));
             }
         }
@@ -4027,137 +4056,88 @@
             });
         }
 
-        function switchTrack(index) {
-            if (index < 0 || index >= playlistTracks.length) return;
-            return loadTrack(playlistTracks[index], { index });
+        function switchTrack(index, options = {}) {
+            if (index < 0 || index >= playlistTracks.length) return Promise.resolve({ status: 'empty' });
+            return loadTrack(playlistTracks[index], { ...options, index });
         }
 
-        async function loadTrack(file, { index = currentTrackIndex, autoplay = true } = {}) {
-            const finishTrackResolve = window.OndaDiagnostics?.begin('track-resolve');
-            const requestId = ++trackLoadRequestId;
-
-            const key = file.name || file.libraryId || file.id;
-            const fileLooksMidi = Boolean(window.OndaMidi?.isMidiTrack(file)) || /\.(mid|midi)$/i.test(String(file.fileName || file.name || ''));
-            if (!virtualLibrary[key]) {
-                virtualLibrary[key] = {
-                    id: key,
-                    fileName: file.fileName || file.name || 'Unknown Track',
-                    nickname: '',
-                    lyrics: '',
-                    tags: file.streamUrl ? ['URL Stream'] : (fileLooksMidi ? ['MIDI File'] : ['Local File']),
-                    playlists: [],
-                    size: file.streamUrl ? 'URL Stream' : '',
-                    sourceType: file.streamUrl ? 'stream' : (fileLooksMidi ? 'midi' : 'local'),
-                    streamUrl: file.streamUrl || null,
-                    localPath: file.localPath || file.fileName || null
-                };
-            }
-
+        async function prepareTrack(file, generation, prefetched = null) {
+            const key = getTrackId(file) || file.name;
             const meta = virtualLibrary[key];
-            const isMidi = fileLooksMidi || meta.sourceType === 'midi' || Boolean(window.OndaMidi?.isMidiTrack(meta));
-            const isLocal = !isMidi && !((file.streamUrl || meta.streamUrl) && (file.sourceType === 'stream' || meta.sourceType === 'stream'));
-            if (isLocal && !file.blobFile && !meta.blobFile) {
-                const prepared = await hydrateLocalAudioBlob(key);
-                if (requestId !== trackLoadRequestId) return;
-                if (!prepared) {
-                    showToast('Saved audio unavailable. Tap Reconnect to choose the file again.');
-                    return;
-                }
-                file.blobFile = prepared;
+            if (!meta) return { status: 'missing' };
+            const midi = meta.sourceType === 'midi' || Boolean(window.OndaMidi?.isMidiTrack(file)) || /\.(mid|midi)$/i.test(String(file.fileName || file.name || ''));
+            const stream = !midi && Boolean((file.streamUrl || meta.streamUrl) && (file.sourceType === 'stream' || meta.sourceType === 'stream'));
+            let blob = null;
+            if (!stream) {
+                if (midi && !window.OndaMidi?.audio) return { status: 'missing' };
+                blob = file.blobFile || meta.blobFile || prefetched?.blob;
+                if (!blob && prefetched?.promise) blob = await prefetched.promise;
+                if (generation !== trackLoadRequestId) return { status: 'stale' };
+                if (!blob) blob = await hydrateLocalAudioBlob(key);
+                if (generation !== trackLoadRequestId) return { status: 'stale' };
+                if (!blob) return { status: 'missing' };
             }
-            if (requestId !== trackLoadRequestId || playlistTracks[index] !== file) return false;
+            return { status: 'ready', file, key, meta, midi, stream, blob, generation };
+        }
+
+        async function commitPreparedTrack(prepared, { index, autoplay = true, position = 0 }) {
+            const { file, key, meta, midi, stream, blob, generation } = prepared;
+            if (generation !== trackLoadRequestId || playlistTracks[index] !== file) return { status: 'stale' };
+            const target = midi ? window.OndaMidi.audio : stream ? streamAudio : localAudio;
+            const outgoing = activeAudio;
+            const previousUrl = localAudio.src || '';
+            if (outgoing !== target) {
+                tracePlayback('app-handoff-pause', outgoing);
+                outgoing.pause();
+                if (outgoing === localAudio) { localAudio.removeAttribute('src'); if (previousUrl.startsWith('blob:')) URL.revokeObjectURL(previousUrl); }
+            }
+            if (outgoing === window.OndaMidi?.audio || midi) window.OndaMidi?.stopForTrackChange?.();
+            if (midi) {
+                try { await window.OndaMidi.load(blob, meta); }
+                catch (_) { tracePlayback('midi-load-error'); showToast('Could not read MIDI file.'); return { status: 'missing' }; }
+                if (generation !== trackLoadRequestId || playlistTracks[index] !== file) return { status: 'stale' };
+            }
+            activeAudio = target;
             currentTrackIndex = index;
-            if (isShuffle && shuffleSignature === getPlaylistSignature()) shuffleQueue = shuffleQueue.filter(item => item !== index);
-            tracePlayback('app-source-commit');
-            if (pendingResumePosition && pendingResumePosition.id !== key) pendingResumePosition = null;
-            const previousLocalUrl = localAudio.src || '';
-            if (window.OndaMidi) window.OndaMidi.stopForTrackChange();
-            if (!isLocal) {
-                tracePlayback('app-handoff-local-pause', localAudio);
-                localAudio.pause();
-                localAudio.removeAttribute('src');
-                if (previousLocalUrl.startsWith('blob:')) URL.revokeObjectURL(previousLocalUrl);
-            }
-            tracePlayback('app-handoff-stream-pause', streamAudio);
-            streamAudio.pause();
             currentFile = file;
             currentFile.name = key;
-            rememberRecentTrack(key);
-
-            if (isMidi) {
-                if (!window.OndaMidi?.audio) {
-                    updateMetadataUI();
-                    pauseAudio();
-                    startVisualizer();
-                    showToast('MIDI support module is missing. Check that onda-midi.js is deployed beside index.html.');
-                    return;
-                }
-                activeAudio = window.OndaMidi.audio;
-                let blob = file.blobFile || meta.blobFile;
-                if (!blob) {
-                    // Reopen cached media silently: playing a saved item is not importing it.
-                    blob = await hydrateLocalAudioBlob(key);
-                    if (requestId !== trackLoadRequestId) return;
-                    if (blob) {
-                        file.blobFile = blob;
-                        meta.blobFile = blob;
-                    }
-                }
-                if (!blob) {
-                    cachedAudioTrackIds.delete(String(key));
-                    meta.needsRelink = true;
-                    updateMetadataUI();
-                    pauseAudio();
-                    startVisualizer();
-                    showToast('Saved MIDI file unavailable. Tap Reconnect to choose it again.');
-                    return;
-                }
-                try {
-                    await window.OndaMidi.load(blob, meta);
-                    if (requestId !== trackLoadRequestId) return;
-                } catch (err) {
-                    console.error('MIDI load failed:', err);
-                    updateMetadataUI();
-                    pauseAudio();
-                    startVisualizer();
-                    showToast(`Could not read MIDI file: ${err.message || 'unknown MIDI error'}`);
-                    return;
-                }
-            } else if ((file.streamUrl || meta.streamUrl) && (file.sourceType === 'stream' || meta.sourceType === 'stream')) {
-                activeAudio = streamAudio;
-                activeAudio.src = file.streamUrl || meta.streamUrl;
-            } else {
-                activeAudio = localAudio;
-                let blob = file.blobFile || meta.blobFile;
-                if (!blob) {
-                    // Reopen cached media silently: Play should require no further steps.
-                    blob = await hydrateLocalAudioBlob(key);
-                    if (requestId !== trackLoadRequestId) return;
-                    if (blob) {
-                        file.blobFile = blob;
-                        meta.blobFile = blob;
-                    }
-                }
-                if (!blob) {
-                    cachedAudioTrackIds.delete(String(key));
-                    meta.needsRelink = true;
-                    updateMetadataUI();
-                    pauseAudio();
-                    startVisualizer();
-                    showToast('Saved audio unavailable. Tap Reconnect to choose the file again.');
-                    return;
-                }
-                activeAudio.src = URL.createObjectURL(blob);
-                if (previousLocalUrl.startsWith('blob:')) URL.revokeObjectURL(previousLocalUrl);
-                if(nativeLocalPlayback)localAudio.volume=Math.min(1,Math.max(0,Number(volSlider.value)||0));else initAudioEngine();
+            committedSourceGeneration = generation;
+            committedPlaybackMetadata = { ...meta };
+            if (isShuffle && shuffleSignature === getPlaylistSignature()) shuffleQueue = shuffleQueue.filter(i => i !== index);
+            pendingResumePosition = Number.isFinite(position) && position > 0 ? { id:key, time:position } : null;
+            if (stream) target.src = file.streamUrl || meta.streamUrl;
+            else if (!midi) {
+                target.src = URL.createObjectURL(blob);
+                if (previousUrl.startsWith('blob:')) URL.revokeObjectURL(previousUrl);
+                if (nativeLocalPlayback) target.volume = Math.min(1, Math.max(0, Number(volSlider.value) || 0));
             }
-
-            activeAudio.playbackRate = parseFloat(speedSlider.value);
+            target.playbackRate = parseFloat(speedSlider.value);
+            tracePlayback('app-source-commit', target);
+            rememberRecentTrack(key);
             updateMetadataUI();
+            checkpointPlaybackQueue();
+            window.OndaMediaSession?.refresh?.();
             startVisualizer();
-            finishTrackResolve?.({ trackCount: 1 });
-            if (autoplay) await playAudio();
-            return true;
+            if (autoplay) return { status: await playAudio() ? 'ready' : 'blocked' };
+            return { status: 'ready' };
+        }
+
+        async function loadTrack(file, options = {}) {
+            if (!file) return { status: 'empty' };
+            const finish = window.OndaDiagnostics?.begin('track-resolve');
+            const prefetch = nextPrefetch?.id === getTrackId(file) && nextPrefetch.signature === getPlaylistSignature() ? nextPrefetch : null;
+            const generation = ++trackLoadRequestId;
+            nextPrefetch = null;
+            try {
+                const prepared = await prepareTrack(file, generation, prefetch);
+                if (prepared.status !== 'ready') {
+                    if (prepared.status === 'missing') showToast('Saved audio unavailable. Tap Reconnect to choose the file again.');
+                    finish?.({ failedCount: 1 }); return prepared;
+                }
+                const result = await commitPreparedTrack(prepared, options);
+                finish?.(result.status === 'ready' ? {trackCount:1} : {failedCount:1});
+                return result;
+            } catch (_) { finish?.({failedCount:1}); showToast('Could not prepare audio. Select a track to retry.'); return {status:'missing'}; }
         }
 
         function getCurrentPlaybackPlaylistName() {
@@ -4313,9 +4293,13 @@
             if(!retained){
                 // Cancel a pending asynchronous track load as well as current playback.
                 ++trackLoadRequestId;
+                nextPrefetch = null;
+                pendingResumePosition = null;
+                committedPlaybackMetadata = null;
                 pauseAudio();
                 window.OndaMidi?.stopForTrackChange?.();
                 for(const audio of [localAudio,streamAudio]){
+                    tracePlayback('app-clear-queue-pause',audio);
                     audio.pause();
                     if(audio.src.startsWith('blob:'))URL.revokeObjectURL(audio.src);
                     audio.removeAttribute('src');audio.load();
@@ -4708,69 +4692,56 @@
         }
 
         let startupPlayPending = false;
-        let preparedStartup = null;
-        async function prepareStartupCandidate() {
+        let startupPreparation = null;
+        function prepareStartupCandidate() {
+            if (startupPreparation) return startupPreparation;
             const generation = trackLoadRequestId;
-            await persistentLibraryReady;
-            if (currentFile || generation !== trackLoadRequestId) return;
-            let id; try { id = localStorage.getItem(LAST_PLAYED_TRACK_KEY); } catch (_) {}
-            const meta = virtualLibrary[id];
-            if (!meta || meta.streamUrl || meta.sourceType !== 'local') return;
-            const blob = meta.blobFile || await hydrateLocalAudioBlob(id);
-            if (!blob || currentFile || generation !== trackLoadRequestId) return;
-            meta.blobFile = blob;
-            if (startupPlayPending) return;
-            let index = playlistTracks.findIndex(t => getTrackId(t) === id);
-            if (index < 0) { playlistTracks.push(createPlayableTrackFromMeta(meta)); index = playlistTracks.length - 1; }
-            try { const pos = JSON.parse(localStorage.getItem(LAST_POSITION_KEY) || 'null'); pendingResumePosition = pos?.id === id && Number.isFinite(pos.time) ? pos : null; } catch (_) {}
-            await loadTrack(playlistTracks[index], { index, autoplay: false });
-            preparedStartup = { id, generation: trackLoadRequestId };
-        }
-        persistentLibraryReady.then(prepareStartupCandidate).catch(() => {});
-        async function restoreLastPlayedTrack() {
-            if (startupPlayPending) return false;
-            startupPlayPending = true;
-            const generation = trackLoadRequestId;
-            try {
-                if (!preparedStartup || preparedStartup.generation !== generation) await persistentLibraryReady;
-                if (generation !== trackLoadRequestId || currentFile) return false;
-                let lastId;
-                try {
-                    lastId = localStorage.getItem(LAST_PLAYED_TRACK_KEY);
-                    const saved = JSON.parse(localStorage.getItem(PLAYBACK_QUEUE_KEY) || 'null');
-                    if (Array.isArray(saved?.ids)) {
-                        playlistTracks = saved.ids.filter(id => typeof id === 'string' && virtualLibrary[id]).map(id => createPlayableTrackFromMeta(virtualLibrary[id]));
-                        currentPlaybackPlaylistName = typeof saved.playlist === 'string' && playlists[saved.playlist] ? saved.playlist : null;
-                        if (isShuffle) {
-                            resetShuffleQueue(-1);
-                            if (Array.isArray(saved.upcoming) && saved.ids.length === playlistTracks.length && saved.upcoming.every(i => Number.isInteger(i) && i >= 0 && i < playlistTracks.length)) shuffleQueue = [...new Set(saved.upcoming)];
-                        }
-                    }
-                } catch (_) {}
-                const fallbackIds = [...new Set([...playlistTracks.map(getTrackId), ...Object.keys(virtualLibrary)])];
-                const ids = [...new Set([lastId, ...(isShuffle ? shuffleIndexes(fallbackIds) : fallbackIds)])].filter(id => id && virtualLibrary[id]);
+            startupPreparation = (async () => {
+                await persistentLibraryReady;
+                if (currentFile || generation !== trackLoadRequestId) return {status:'stale'};
+                restorePlaybackQueueSnapshot();
+                let lastId, pos;
+                try { lastId = localStorage.getItem(LAST_PLAYED_TRACK_KEY); pos = JSON.parse(localStorage.getItem(LAST_POSITION_KEY) || 'null'); } catch (_) {}
+                const fallback = [...new Set([...playlistTracks.map(getTrackId), ...Object.keys(virtualLibrary)])];
+                const ids = [...new Set([lastId, ...(isShuffle ? shuffleIndexes(fallback) : fallback)])].filter(id => id && virtualLibrary[id] && !virtualLibrary[id].streamUrl);
                 for (const id of ids) {
+                    if (generation !== trackLoadRequestId || currentFile) return {status:'stale'};
                     const meta = virtualLibrary[id];
-                    if (meta.streamUrl) continue;
-                    const blob = meta.blobFile || await hydrateLocalAudioBlob(id);
-                    if (generation !== trackLoadRequestId || currentFile) return false;
-                    if (!blob) continue;
-                    meta.blobFile = blob;
-                    try { const pos = JSON.parse(localStorage.getItem(LAST_POSITION_KEY) || 'null'); pendingResumePosition = pos?.id === id && Number.isFinite(pos.time) ? pos : null; } catch (_) { pendingResumePosition = null; }
-                    addTrackToQueueFromLibrary(id, true);
-                    return true;
+                    const file = createPlayableTrackFromMeta(meta);
+                    const prepared = await prepareTrack(file, generation);
+                    if (prepared.status === 'stale') return prepared;
+                    if (prepared.status !== 'ready') continue;
+                    let index = playlistTracks.findIndex(t => getTrackId(t) === id);
+                    if (index < 0) { playlistTracks.push(file); index = playlistTracks.length - 1; }
+                    prepared.file = playlistTracks[index];
+                    const result = await commitPreparedTrack(prepared, {index, autoplay:false, position:pos?.id === id ? pos.time : 0});
+                    return result;
                 }
-                showToast('No saved local audio available. Select or reconnect a track.');
-                return false;
-            } catch (_) {
-                showToast('Could not restore playback. Select a track to retry.');
-                return false;
-            } finally { startupPlayPending = false; }
+                return {status:ids.length ? 'missing' : 'empty'};
+            })().finally(() => { startupPreparation = null; });
+            return startupPreparation;
+        }
+        persistentLibraryReady.then(() => {
+            // Do not repopulate an explicitly cleared queue until the next Play.
+            let lastId; try { lastId = localStorage.getItem(LAST_PLAYED_TRACK_KEY); } catch (_) {}
+            if (lastId && !currentFile) return prepareStartupCandidate();
+        }).catch(() => {});
+        async function restoreLastPlayedTrack() {
+            if (startupPlayPending) return {status:'loading'};
+            startupPlayPending = true;
+            try {
+                const result = await prepareStartupCandidate();
+                if (result.status === 'ready' && currentFile) return {status:await playAudio() ? 'ready' : 'blocked'};
+                if (result.status !== 'stale') showToast('No saved local audio available. Select or reconnect a track.');
+                return result;
+            } catch (_) { showToast('Could not restore playback. Tap Play to retry.'); return {status:'missing'}; }
+            finally { startupPlayPending = false; }
         }
 
         // --- 4. PLAYBACK TRANSPORT DECKS CONTROLS ---
         async function playAudio() {
-            if (!currentFile) return;
+            if (!currentFile) return false;
+            playbackIntent = true;
             window.OndaQuickPlay?.stopForMainPlayback?.();
             const finishPlayResponse = window.OndaDiagnostics?.begin('audio-play');
             const requestedAudio = activeAudio;
@@ -4793,19 +4764,24 @@
                 finishPlayResponse?.({ trackCount: 1 });
                 prefetchNextLocalTrack();
                 syncScreenWakeLock();
+                return true;
             } catch (err) {
                 if (requestedAudio !== activeAudio || requestId !== trackLoadRequestId || err?.name === 'AbortError') return;
                 isPlaying = false;
                 btnPlay.textContent = '🧿';
                 btnPlay.classList.remove('active-state');
                 startVisualizer();
+                playbackIntent = false;
+                tracePlayback('play-rejected:' + (['NotAllowedError','NotSupportedError','AbortError'].includes(err?.name) ? err.name : 'Other'));
                 console.warn('Playback failed:', err);
                 finishPlayResponse?.({ failedCount: 1 });
                 showToast('Playback was blocked by the browser. Tap Play to retry.');
+                return false;
             }
         }
 
         function pauseAudio() {
+            playbackIntent = false;
             checkpointPlaybackPosition(true);
             tracePlayback('app-pause');
             activeAudio.pause();
@@ -4937,6 +4913,7 @@
         seekBar.addEventListener('change', () => {
             isSeeking = false;
             activeAudio.currentTime = seekBar.value;
+            checkpointPlaybackPosition(true);
         });
 
         // --- 5. DRAGGABLE + RESIZABLE SETTINGS POPUP ENGINE LOGIC ---
