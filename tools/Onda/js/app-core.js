@@ -75,6 +75,8 @@
         let libraryRestorePending = true;
         let lastActiveLibrarySavePayload = null;
         let pendingActiveLibrarySaveTimer = null;
+        let libraryRevision = 0;
+        let mirroredLibraryRevision = 0;
         let visualizerLayers = loadActiveVisualizerStack();
         let savedVisualizerPresets = loadVisualizerPresets();
 
@@ -3068,6 +3070,7 @@
                 const payload = buildActiveLibraryAutosavePayload(reason);
                 const payloadText = JSON.stringify(payload);
                 lastActiveLibrarySavePayload = payload;
+                const revision = ++libraryRevision;
 
                 const localOk = writeActiveLibraryPayloadEverywhere(payload, payloadText);
                 recordLibrarySaveStatus({
@@ -3079,7 +3082,7 @@
 
                 if (pendingActiveLibrarySaveTimer) clearTimeout(pendingActiveLibrarySaveTimer);
                 pendingActiveLibrarySaveTimer = setTimeout(() => {
-                    mirrorActiveLibraryPayloadToIndexedDb(payload, payloadText, reason);
+                    mirrorActiveLibraryPayloadToIndexedDb(payload, payloadText, reason).then(ok => { if (ok) mirroredLibraryRevision = Math.max(mirroredLibraryRevision, revision); });
                     pendingActiveLibrarySaveTimer = null;
                 }, 20);
 
@@ -3094,12 +3097,13 @@
         async function flushActiveLibraryState(reason = 'flush-library-autosave') {
             if (libraryRestorePending) return;
             const lifecycleFlush = ['visibility-hidden-flush','pagehide-flush','beforeunload-flush'].includes(reason);
-            if (lifecycleFlush && !pendingActiveLibrarySaveTimer) return;
+            if (lifecycleFlush && libraryRevision === mirroredLibraryRevision) return;
+            const revision = libraryRevision;
             if (pendingActiveLibrarySaveTimer) { clearTimeout(pendingActiveLibrarySaveTimer); pendingActiveLibrarySaveTimer = null; }
             const payload = lastActiveLibrarySavePayload || buildActiveLibraryAutosavePayload(reason);
             const payloadText = JSON.stringify(payload);
             writeActiveLibraryPayloadEverywhere(payload, payloadText);
-            try { await idbSetState(ONDA_IDB_ACTIVE_LIBRARY_KEY, payload); recordLibrarySaveStatus({ reason, payloadText, indexedDbSaved: true }); } catch (err) { console.warn('IndexedDB flush failed:', err); recordLibrarySaveStatus({ reason, payloadText, indexedDbSaved: false, warning: 'IndexedDB flush failed' }); }
+            try { await idbSetState(ONDA_IDB_ACTIVE_LIBRARY_KEY, payload); mirroredLibraryRevision = Math.max(mirroredLibraryRevision, revision); recordLibrarySaveStatus({ reason, payloadText, indexedDbSaved: true }); } catch (err) { console.warn('IndexedDB flush failed:', err); recordLibrarySaveStatus({ reason, payloadText, indexedDbSaved: false, warning: 'IndexedDB flush failed' }); }
         }
 
         function applyActiveLibraryPayload(saved, source = 'unknown') {
@@ -3606,6 +3610,8 @@
                 playbackTrace.push({ event, at: Date.now(), hidden: document.hidden,
                     native: nativeLocalPlayback, generation: trackLoadRequestId,
                     engineState: audioCtx?.state || null, active: audio === activeAudio,
+                    mediaSessionState: navigator.mediaSession?.playbackState || null,
+                    sourceType: audio === localAudio ? 'local' : audio === streamAudio ? 'stream' : 'other',
                     muted: audio?.muted, volume: audio?.volume, intendedPlaying: isPlaying,
                     paused: audio?.paused, time: audio?.currentTime,
                     ready: audio?.readyState, network: audio?.networkState,
@@ -3621,6 +3627,8 @@
             }
         }
         document.addEventListener('visibilitychange', () => tracePlayback('visibilitychange'));
+        window.addEventListener('pageshow', () => tracePlayback('pageshow'));
+        navigator.serviceWorker?.addEventListener('controllerchange', () => tracePlayback('controllerchange'));
         document.addEventListener('freeze', () => tracePlayback('freeze'));
         document.addEventListener('resume', () => tracePlayback('resume'));
         window.addEventListener('pagehide', () => tracePlayback('pagehide'));
@@ -4692,12 +4700,26 @@
         }
 
         let startupPlayPending = false;
+        let preparedStartup = null;
+        async function prepareStartupCandidate() {
+            const generation = trackLoadRequestId;
+            await persistentLibraryReady;
+            if (currentFile || generation !== trackLoadRequestId) return;
+            let id; try { id = localStorage.getItem(LAST_PLAYED_TRACK_KEY); } catch (_) {}
+            const meta = virtualLibrary[id];
+            if (!meta || meta.streamUrl || meta.sourceType !== 'local') return;
+            const blob = meta.blobFile || await hydrateLocalAudioBlob(id);
+            if (!blob || currentFile || generation !== trackLoadRequestId) return;
+            meta.blobFile = blob;
+            preparedStartup = { id, generation };
+        }
+        persistentLibraryReady.then(prepareStartupCandidate).catch(() => {});
         async function restoreLastPlayedTrack() {
             if (startupPlayPending) return false;
             startupPlayPending = true;
             const generation = trackLoadRequestId;
             try {
-                await persistentLibraryReady;
+                if (!preparedStartup || preparedStartup.generation !== generation) await persistentLibraryReady;
                 if (generation !== trackLoadRequestId || currentFile) return false;
                 let lastId;
                 try {
