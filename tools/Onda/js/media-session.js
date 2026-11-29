@@ -161,7 +161,7 @@
             return;
         }
         try {
-            const result = typeof playAudio === 'function' ? playAudio() : getActiveAudioElement()?.play();
+            const result = typeof playAudio === 'function' ? (currentFile ? playAudio() : restoreLastPlayedTrack()) : getActiveAudioElement()?.play();
             if (result?.catch) result.catch(() => {});
         } catch (error) {}
     }
@@ -204,6 +204,7 @@
         audio.currentTime = Number.isFinite(duration)
             ? Math.min(duration, Math.max(0, next))
             : Math.max(0, next);
+        if (!window.OndaQuickPlay?.getActiveAudio?.()) { try { checkpointPlaybackPosition(true); } catch (_) {} }
         syncPosition();
     }
 
@@ -235,6 +236,7 @@
                 if (details?.fastSeek && typeof audio.fastSeek === 'function') audio.fastSeek(seekTime);
                 else audio.currentTime = seekTime;
             } catch (error) {}
+            if (!window.OndaQuickPlay?.getActiveAudio?.()) { try { checkpointPlaybackPosition(true); } catch (_) {} }
             syncPosition();
         }
     };
