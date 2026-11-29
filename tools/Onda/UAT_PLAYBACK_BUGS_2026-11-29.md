@@ -189,3 +189,5 @@ No production changes. Independent review integrated; additional issue links are
 
 ## Implementation log — 29 November 11:16 Berlin
 - UAT-PLAY-002: Shuffle/repeat persistence implemented in app-core.js, commit d436499a20024854cf285e7e99e6fd88afd5c78f. Added validated localStorage read before control initialization and writes in both setters; invalid/unavailable storage falls back safely. Exact source readback verified. Runtime/browser tests and coordinated shell version bump pending; not yet marked UAT passed. No background playback changes in this commit.
+
+- 11:17: Media Session foreground-only visual context resume and transient metadata guard committed 3dbe3152edf3259e179c932e2a1326810f6e81dd; startup Play readiness barrier, cached local fallback, concurrent request guard and stale playlist key cleanup committed 808f70e47d68b5352926937528e9c1280930807e. Partial UAT-003 only: position restoration, shuffle fallback, gesture pre-preparation and runtime tests pending. Media Session change experimental, Android untested.
