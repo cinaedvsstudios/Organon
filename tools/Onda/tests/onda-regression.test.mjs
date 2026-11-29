@@ -347,7 +347,7 @@ test('Device QA does nothing until Run and exports only fixed redacted fields', 
         setTimeout: fn => fn()
     });
     assert.equal(elements['onda-device-qa-results'].children.length, 0);
-    assert.equal(elements['onda-device-qa-manual'].children.length, 8);
+    assert.equal(elements['onda-device-qa-manual'].children.length, 17);
     assert.equal(window.OndaDeviceQA.snapshot().capabilities, null);
     elements['btn-onda-device-qa-run'].listeners.click();
     const report = window.OndaDeviceQA.snapshot();
