@@ -358,3 +358,7 @@ User requested the two bottom actions in the three-dot menu on one row. Export a
 
 ## Candidate v3.66 — experimental floating player (30 November)
 User requested draggable native PiP with just song title and previous/play-pause/next, activated by a new icon next to mobile/desktop in the bottom bar. Added optional native video PiP containing a title-only canvas, with existing Media Session transport actions, no second audio source or visualiser, no wake-lock change, no automatic audio start or pause on open/close, and explicit unsupported/error feedback. Browser/OS determines available native controls and position. Title redraws only when title changes. Added shell asset and simulated native-window integration test; physical Android dragging, controls, screen lock and background survival remain unverified. No claim that this solves P0. User confirmed v3.65 menu layout. Also corrected a confirmed startup TypeError in v3.65 Chromium run 46270669638: the MIDI audio adapter lacks addEventListener, so guard the wake-listener binding. The dedicated engine switch touch test passed in that run despite later startup error; full Chromium suite failed. v3.66 browser and physical acceptance pending.
+
+
+## Candidate v3.67 — floating player button order
+User requested floating button first among bottom-bar icons. Order: Menu / Library, Floating player, Mobile / Desktop, Fullscreen. DOM order and matching browser assertion updated; no playback changes. Device verification pending.
