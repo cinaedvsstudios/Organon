@@ -192,3 +192,5 @@
     content: none !important;
   }
 }
+
+#organon-bottom-panel #btn-toggle-floating svg { display:block; flex:none; }

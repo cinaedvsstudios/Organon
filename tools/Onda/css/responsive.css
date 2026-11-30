@@ -290,7 +290,7 @@
   }
 
   #organon-bottom-panel.onda-bottom-bar-v3 {
-    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-columns: minmax(0, 1fr) auto auto auto;
     padding-left: 14px;
     padding-right: 14px;
   }
@@ -2560,3 +2560,10 @@ body #tab-library[data-playback-view="queue"] .now-playing-queue-row .btn-onda-t
 #modal-track-actions .onda-track-menu-action:nth-child(n+3) { min-width:0; gap:5px; padding:8px; align-items:center; }
 #modal-track-actions .onda-track-menu-action:nth-child(n+3) span:first-child { flex:0 0 16px; width:16px; }
 #modal-track-actions .onda-track-menu-action:nth-child(n+3) span:last-child { min-width:0; overflow-wrap:normal; }
+
+/* Keep the four bottom-bar controls in one row on narrow phones. */
+@media (max-width:768px) {
+  #organon-bottom-panel.onda-bottom-bar-v3 { gap:6px; padding-left:8px; padding-right:8px; }
+  #organon-bottom-panel .onda-bottom-mini-pill { min-width:40px; padding:0 7px; }
+}
+body.onda-force-mobile-mode #organon-bottom-panel.onda-bottom-bar-v3 { grid-template-columns:minmax(0,1fr) auto auto auto; gap:6px; }

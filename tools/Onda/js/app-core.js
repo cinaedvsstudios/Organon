@@ -120,8 +120,8 @@
         const durationScanAttempted = new WeakSet();
         let marqueeFrame = 0;
         let marqueeResizeTimer = 0;
-        const ONDA_VERSION = 'v3.65';
-        const ONDA_BUILD_ID = 'uat-20261129-r3';
+        const ONDA_VERSION = 'v3.66';
+        const ONDA_BUILD_ID = 'uat-20261130-r1';
         let playbackBuildStatus = {page:ONDA_VERSION, buildId:ONDA_BUILD_ID, engine:nativeLocalPlayback?'native':'visual', worker:'unreported', pending:'unknown'};
         const DESKTOP_MODE_KEY = 'ondaForceDesktopModeV1';
         const MOBILE_BREAKPOINT = 768;
@@ -7951,7 +7951,7 @@
         safeBind('onda-keep-screen-awake','change',event=>setScreenWakePreference(event.target.checked));
         safeBind('btn-clear-upcoming','click',()=>clearActiveQueue(true));
         safeBind('btn-clear-all-queue','click',()=>clearActiveQueue(false));
-        [localAudio,streamAudio,window.OndaMidi?.audio].forEach(audio=>{if(!audio)return;for(const event of ['playing','play','pause','ended','error'])audio.addEventListener(event,()=>syncScreenWakeLock());});
+        [localAudio,streamAudio,window.OndaMidi?.audio].forEach(audio=>{if(typeof audio?.addEventListener!=='function')return;for(const event of ['playing','play','pause','ended','error'])audio.addEventListener(event,()=>syncScreenWakeLock());});
         window.addEventListener('pageshow',()=>syncScreenWakeLock());
         window.addEventListener('pagehide',()=>{const lock=screenWakeLock;screenWakeLock=null;if(lock&&!lock.released)lock.release().catch(()=>{});});
         document.documentElement.dataset.ondaPlaybackEngine=nativeLocalPlayback?'native':'visual';

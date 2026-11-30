@@ -130,6 +130,7 @@
                 syncMetadata();
                 syncPlaybackState();
                 syncPosition();
+                window.OndaFloatingPlayer?.refresh?.();
             });
         });
         audio.addEventListener('timeupdate', () => {
@@ -153,6 +154,7 @@
         }
         syncPlaybackState();
         syncPosition();
+        window.OndaFloatingPlayer?.refresh?.();
     }
 
     function playFromSystem() {
