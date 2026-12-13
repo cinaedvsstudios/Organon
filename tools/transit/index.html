@@ -25,7 +25,7 @@ button{background:var(--teal);cursor:pointer}button:hover{border-color:var(--blu
 .cities{display:flex;gap:6px;margin-top:12px}.city{background:#242521;min-height:32px;padding:6px 16px}.city.active{background:#e0a360;color:#111;font-weight:700}.city:disabled{opacity:.55}.transport-section{width:100%}.transport-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:12px;align-items:start}.transport-heading{font-size:19px;margin:6px 0 10px}.board-head{padding:10px 12px;background:#e0a360;color:#161616}.board-head h2{color:#161616;font:700 16px Inter,system-ui,sans-serif}.board-head .remove{color:#161616;border-color:#554000}.board-title{display:flex;align-items:center;gap:8px}.direction{font-size:12px;margin-top:2px}.glyph{display:inline-flex;font-size:23px;align-items:center;justify-content:center;flex-shrink:0}.board{border-radius:8px;background:#22231f}.status{padding:7px 12px;font-size:11px}.departure{padding:6px 10px;grid-template-columns:48px minmax(0,1fr) 64px;gap:7px}.time{font-size:17px}.time small{font-size:11px}.detail{font-size:10px;margin-top:2px}.destination{font-size:13px}.line{padding:4px 2px}.departure.past{opacity:.52}.past .time{color:#bdbbaa;font-size:13px}.past-separator{padding:5px 10px;background:#161714;font-size:11px;color:#bdbbaa}.upcoming-separator{color:#e0a360}#boards{display:flex;flex-direction:column;gap:16px}.controls label{font-size:12px}.table-head{display:grid;grid-template-columns:48px minmax(0,1fr) 64px;gap:7px;padding:5px 10px;background:#181919;color:#c4c0af;font-size:10px;text-transform:uppercase;letter-spacing:.04em}.table-head span:last-child{text-align:right}.subway.u1{background:#629632}.subway.u2{background:#da421e}.subway.u3{background:#168d80}.subway.u4{background:#f0d300;color:#111}.subway.u7{background:#4394c7}.line.route-trigger{font:inherit;font-weight:700;font-size:13px;border:0;border-radius:6px;min-height:28px;cursor:pointer;padding:4px 2px;width:100%;text-decoration:underline;text-underline-offset:3px}.route-trigger:focus-visible{outline:2px solid #e0a360;outline-offset:3px}.route-preview{position:fixed;z-index:200;max-width:min(920px,calc(100vw - 24px));width:920px;background:#242521;border:1px solid #896b49;border-radius:10px;padding:12px;box-shadow:0 12px 40px #000b;pointer-events:none}.route-preview[hidden]{display:none}.route-dialog{width:min(1100px,calc(100vw - 24px));max-width:none;max-height:calc(100dvh - 28px);overflow:auto;border:1px solid #896b49;background:#242521;color:var(--paper);border-radius:12px;padding:18px}.route-dialog::backdrop{background:#000b}.route-dialog-head{display:flex;justify-content:space-between;align-items:center;gap:12px}.route-dialog-head h2{font-size:20px}.route-close{background:#181919;border:1px solid #896b49;border-radius:8px;min-height:38px}.route-caption{font-size:12px;color:#c4c0af;margin:8px 0}.route-scroll{overflow-x:auto;overscroll-behavior-x:contain;scrollbar-color:#896b49 #181919;padding:8px 0 12px}.route-track{display:flex;width:max-content;min-width:100%;align-items:stretch;padding:0 10px;--route-color:#e0a360}.route-station{width:112px;flex-shrink:0;position:relative;text-align:center;display:grid;grid-template-rows:66px 24px 24px;align-items:center}.route-name{font-size:11px;line-height:1.2;padding:4px 5px;align-self:end;overflow-wrap:anywhere;max-height:66px;overflow:hidden}.route-station.current .route-name{color:#e0a360;font-weight:700}.route-station:before{content:'';position:absolute;top:76px;left:0;right:0;height:5px;background:var(--route-color)}.route-station:first-child:before{left:50%}.route-station:last-child:before{right:50%}.route-dot{height:13px;width:13px;border:2px solid var(--route-color);background:#242521;border-radius:50%;justify-self:center;z-index:1}.route-station.current .route-dot{background:#e0a360;border:3px solid white;width:20px;height:20px}.route-station.current .route-time{color:#e0a360;font-weight:700}.route-time{font-size:11px;color:#c4c0af}.route-station.skipped .route-name{text-decoration:line-through;opacity:.65}.route-station.skipped .route-dot{opacity:.5}.route-full{margin-top:12px}.route-full .route-station{width:96px}.route-error{color:#ffb5a5;padding:12px 0}.route-list{margin:12px 0 0;padding:0;list-style:none;border-top:1px solid #896b4955}.route-list li{display:flex;align-items:center;gap:8px;padding:6px 4px;border-bottom:1px solid #896b4933;font-size:12px}.route-list li.current{color:#e0a360;font-weight:700}.route-list li span:last-child{margin-left:auto;white-space:nowrap}.route-list li.skipped{text-decoration:line-through;opacity:.65}@media(max-width:600px){.route-dialog{padding:12px}.route-dialog-head h2{font-size:16px}.route-station{width:98px}}.sticky-header{position:sticky;top:0;z-index:100;background:#181919;border-top:4px solid #513b2c;border-bottom:1px solid #43453c;padding:10px 16px;box-shadow:0 4px 12px #0003}.toolbar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;max-width:1800px;margin:0 auto}.toolbar .brand{gap:7px;flex-shrink:0;min-width:0}.toolbar .brand img{width:29px;height:29px}.toolbar h1{font-size:clamp(17px,1.4vw,23px);white-space:nowrap;letter-spacing:.03em}.version{font-size:10px;color:#a6a99d;align-self:center}.toolbar .cities{border-left:1px solid #43453c;padding-left:12px;margin:0;gap:4px;flex-shrink:0}.toolbar .city{background:transparent;border-radius:6px;border:1px solid transparent;color:var(--paper);padding:6px 9px;min-height:32px;font-size:12px}.toolbar .city.active{background:#292a24;border-color:var(--ochre);color:var(--ochre)}.toolbar .city:disabled{opacity:.55}.toolbar .controls{gap:5px;margin:0;flex-shrink:0;flex-wrap:nowrap}.toolbar .controls label{gap:4px;white-space:nowrap}.toolbar button,.toolbar input,.toolbar select{min-height:32px;padding:6px 9px;border-radius:6px;font-size:12px}.toolbar button{background:#292a24;color:var(--ochre);border-color:#55564a}.toolbar .clock{font-size:11px;white-space:nowrap;margin-left:4px}.toolbar .search{flex:1 1 320px;gap:5px;margin:0;flex-wrap:nowrap;min-width:0}.toolbar .search input{flex:1 1 110px;min-width:90px}.toolbar .search select{flex:1 1 110px;min-width:80px}.toolbar .search button{white-space:nowrap;flex-shrink:0}.sticky-header #search-status{min-height:0;margin:0 auto;max-width:1800px}.sticky-header #search-status:not(:empty){padding-top:6px}.board-head{background:#292a24;color:var(--paper);border-bottom:1px solid #43453c}.board-head h2{color:var(--ochre)}.board-head .remove{color:#c4c0af;border-color:#55564a}.board-head .direction{color:#c4c0af}.board{border-color:#43453c;background:#242521}.glyph{filter:saturate(.6)}.upcoming-separator{color:var(--ochre)}.route-station.current .route-dot{border-color:#f5f0db}.transport-heading{font-family:Inter,system-ui,sans-serif;color:var(--paper);font-weight:600}.line.subway.u4{background:#bda84b;color:#111}@media(max-width:680px){.sticky-header{padding:7px 8px}.toolbar{gap:7px}.toolbar .brand{flex:0 1 auto}.toolbar .brand img{width:22px;height:22px}.toolbar h1{font-size:15px}.toolbar .cities{padding-left:6px;gap:1px}.toolbar .city{font-size:11px;padding:4px 6px}.toolbar .controls{flex:1 1 100%;justify-content:space-between}.toolbar .search{flex:1 1 100%;flex-wrap:wrap}.toolbar .search input{flex:1 1 50%}.toolbar .search select{flex:1 1 50%}.toolbar .clock{margin-left:auto}.toolbar .version{display:none}}@media(max-width:370px){.toolbar .brand{flex-basis:100%}.toolbar .cities{border-left:0;padding-left:0}.toolbar .controls{flex-wrap:wrap}}.gps-status{font-size:11px;color:#c4c0af;max-width:110px;line-height:1.25}.toolbar #gps[aria-pressed=true]{border-color:var(--ochre);color:var(--ochre)}.distance{color:var(--blue);font-size:11px;font-weight:600;margin-top:3px}.toolbar .controls{flex-wrap:wrap}@media(max-width:680px){.gps-status{max-width:none}.toolbar .controls{justify-content:flex-start}.toolbar .clock{margin-left:auto}}.sticky-header{padding:0;background:#181919;box-shadow:0 6px 16px #0008}.sticky-header>.toolbar{padding:10px 16px;flex-wrap:wrap;justify-content:flex-start}.gold-toolbar{background:linear-gradient(180deg,#cf965a,#b9824b);border-top:1px solid #e0a360;border-bottom:1px solid #896b49;box-shadow:inset 0 1px 3px #f5d2a440,0 4px 9px #0005;padding:8px 16px}.gold-toolbar .toolbar{gap:10px;justify-content:space-between}.gold-toolbar .toolbar .controls label,.gold-toolbar .clock,.gold-toolbar .gps-status,.gold-toolbar #search-status{color:#241b13;font-weight:600}.gold-toolbar button,.gold-toolbar input,.gold-toolbar select{background:#242521;color:#f5f0db;border-color:#795c3f;box-shadow:0 2px 5px #0006}.gold-toolbar input::placeholder{color:#c4c0af}.gold-toolbar button:disabled,.gold-toolbar select:disabled{opacity:.65}.gold-toolbar #gps[aria-pressed=true]{border-color:#e0a360;color:#e0a360}.toolbar .city.active,.toolbar .city:not(:disabled),.board,.route-dialog,.route-preview{box-shadow:0 4px 12px #0005}.board-head{box-shadow:0 2px 5px #0004}.line.route-trigger{box-shadow:0 2px 4px #0005}.stop-map-link{color:inherit;text-decoration:none}.stop-map-link:hover,.stop-map-link:focus-visible{color:var(--blue);text-decoration:underline}.route-name.stop-map-link{display:block}.route-list .stop-map-link{min-width:0;overflow-wrap:anywhere}.transport-grid{gap:12px}#boards{gap:12px}@media(max-width:680px){.sticky-header>.toolbar{padding:7px 8px;gap:7px}.gold-toolbar{padding:7px 8px}.gold-toolbar .toolbar{gap:6px}.gold-toolbar .controls{flex-wrap:wrap}.gold-toolbar .toolbar .search{flex-wrap:wrap}}</style>
 </head>
 <body>
-<header class="sticky-header"><div class="toolbar"><div class="brand"><img src="../../images/logoemoji.png" alt=""><h1>Organon Transit</h1><small class="version">v0.06</small></div><nav class="cities" aria-label="City"><button class="city active" aria-current="page">Berlin</button><button class="city" disabled title="Coming later">Cologne</button><button class="city" disabled title="Coming later">Hamburg</button></nav></div><div class="gold-toolbar"><div class="toolbar toolbar-controls"><div class="controls"><button id="refresh">Refresh now</button><button id="gps" type="button" aria-pressed="false" title="Sort stops by your current location">⌖ GPS</button><span id="gps-status" role="status" class="gps-status"></span><label>Past <select id="past" aria-label="Past departure window"><option value="0">0 min</option><option value="5">5 min</option><option value="15" selected>15 min</option><option value="30">30 min</option></select></label><label>Next <select id="duration" aria-label="Future departure window"><option value="15">15 min</option><option value="30" selected>30 min</option><option value="45">45 min</option><option value="60">60 min</option><option value="120">120 min</option></select></label><span class="clock" id="clock"></span></div><form id="search-form" class="search"><input id="query" type="search" placeholder="Find another stop, e.g. Eisenacher Str." aria-label="Search stop" required><button id="search-button">Search stops</button><select id="results" aria-label="Matching stops" disabled><option value="">Select a stop</option></select><button id="add" type="button" disabled>+ Add stop</button></form></div><div id="search-status" role="status" class="muted"></div></div></header>
+<header class="sticky-header"><div class="toolbar"><div class="brand"><img src="../../images/logoemoji.png" alt=""><h1>Organon Transit</h1><small class="version">v0.07</small></div><nav class="cities" aria-label="City"><button class="city active" aria-current="page">Berlin</button><button class="city" disabled title="Coming later">Cologne</button><button class="city" disabled title="Coming later">Hamburg</button></nav></div><div class="gold-toolbar"><div class="toolbar toolbar-controls"><div class="controls"><button id="refresh">Refresh now</button><button id="gps" type="button" aria-pressed="false" title="Sort stops by your current location">⌖ GPS</button><span id="gps-status" role="status" class="gps-status"></span><label>Past <select id="past" aria-label="Past departure window"><option value="0">0 min</option><option value="5">5 min</option><option value="15" selected>15 min</option><option value="30">30 min</option></select></label><label>Next <select id="duration" aria-label="Future departure window"><option value="15">15 min</option><option value="30" selected>30 min</option><option value="45">45 min</option><option value="60">60 min</option><option value="120">120 min</option></select></label><span class="clock" id="clock"></span></div><form id="search-form" class="search"><input id="query" type="search" placeholder="Find another stop, e.g. Eisenacher Str." aria-label="Search stop" required><button id="search-button">Search stops</button><select id="results" aria-label="Matching stops" disabled><option value="">Select a stop</option></select><button id="add" type="button" disabled>+ Add stop</button></form></div><div id="search-status" role="status" class="muted"></div></div></header>
 <main class="wrap">
 <div id="boards"></div>
 <footer>Updates every 30 seconds while visible. Times are Berlin local time. Past departures are reported or scheduled times, not proof the vehicle left. Recent history may be incomplete on first load. Real-time estimates are shown when supplied. Saved stops stay in this browser. Data: <a href="https://v6.vbb.transport.rest/" target="_blank" rel="noopener">VBB Transport REST</a> (community service). Not an official BVG departure display.</footer>
@@ -35,7 +35,7 @@ button{background:var(--teal);cursor:pointer}button:hover{border-color:var(--blu
 <script>
 'use strict';
 const API='https://v6.vbb.transport.rest', FALLBACK='https://v6.bvg.transport.rest';
-const KEY='organon-transit-stops-v1';
+const KEY='organon-transit-stops-v1', ADDITIONS_KEY='organon-transit-default-additions-v007';
 const defaults=[{id:'900054151',name:'Albertstr.'},{id:'900056102',name:'U Nollendorfplatz'}];
 const $=id=>document.getElementById(id);
 let stops=defaults.map(s=>({...s})), matches=[], snapshots=new Map(), busy=false, rerun=false, generation=0;
@@ -50,11 +50,59 @@ const product=d=>d.line?.product||d.line?.mode||'other';
 const rail=d=>['subway','suburban','regional','express','train'].includes(product(d));
 const ALB='900054151',NOL='900056102';
 const when=d=>Date.parse(d.when||d.plannedWhen);
-function side(d){
+function directionHint(d){
  const s=String(d.direction||d.destination?.name||'').toLowerCase();
- if(/turmstr|hauptbahnhof|anton.wilhelm|mohrenstr|tunnelstr/.test(s))return 'north';
- if(/halbauer|lankwitz|busseallee|lichterfelde süd|berliner str|steglitz/.test(s))return 'south';
- return 'unknown';
+ if(/turmstr|hauptbahnhof|anton.wilhelm|mohrenstr|tunnelstr|kurfürstenstr|bülowstr|stralau|kleistpark|richard.von.weizs/.test(s))return 'north';
+ if(/halbauer|lankwitz|busseallee|lichterfelde süd|berliner str|steglitz|planetarium|insulaner|innsbrucker platz|zehlendorf|walther.schreiber/.test(s))return 'south';
+ return null;
+}
+function boardingKey(d){
+ const p=coordinates(d.stop);
+ if(p)return 'coord:'+p.latitude.toFixed(5)+','+p.longitude.toFixed(5);
+ const id=String(d.stop?.id||'');
+ if(id&&id!==ALB)return 'id:'+id;
+ const platform=d.platform||d.plannedPlatform;
+ return platform?'platform:'+platform:null;
+}
+function boardingSides(rows){
+ const evidence=new Map();
+ for(const d of rows){const key=boardingKey(d),hint=directionHint(d);if(!key||!hint)continue;if(!evidence.has(key))evidence.set(key,new Set());evidence.get(key).add(hint);}
+ const sides=new Map();
+ for(const d of rows){const key=boardingKey(d),hints=evidence.get(key);sides.set(d,hints?.size===1?[...hints][0]:directionHint(d));}
+ return sides;
+}
+const additions=[
+ {id:'900054104',name:'S Schöneberg'},
+ {id:'900057104',name:'S Julius-Leber-Brücke'},
+ {query:'U Eisenacher Str. (Berlin)',name:'U Eisenacher Str.',product:'subway'},
+ {query:'U Viktoria-Luise-Platz (Berlin)',name:'U Viktoria-Luise-Platz',product:'subway'},
+ {query:'U Wittenbergplatz (Berlin)',name:'U Wittenbergplatz',product:'subway'},
+ {id:'900055152',name:'Motzstr.'}
+];
+function canonicalStopName(name){return String(name||'').toLowerCase().replace(/\(berlin\)/g,'').replace(/^berlin[,\s|]+/,'').replace(/straße|strasse|str\./g,'str').replace(/[^a-z0-9äöüß]/g,'');}
+async function installDefaultAdditions(){
+ let completed=[];try{completed=JSON.parse(localStorage.getItem(ADDITIONS_KEY)||'[]');if(!Array.isArray(completed))completed=[];}catch(e){}
+ const pending=additions.filter(s=>!completed.includes(s.name));if(!pending.length)return;
+ const unresolved=[];
+ await Promise.all(pending.map(async spec=>{
+  try{
+   let s=spec;
+   if(!spec.id){
+    const {data}=await request('/locations?'+new URLSearchParams({query:spec.query,results:'15',stops:'true',addresses:'false',poi:'false',language:'en'}),Array.isArray);
+    const exact=data.filter(x=>x.id&&['stop','station'].includes(x.type)&&canonicalStopName(x.name)===canonicalStopName(spec.name)&&(!x.products||x.products[spec.product]));
+    if(!exact.length)throw Error('No matching station');
+    s=exact[0];
+   }
+   if(!stops.some(x=>x.id===s.id||canonicalStopName(x.name)===canonicalStopName(spec.name))){
+    const added={id:String(s.id),name:spec.name};const p=coordinates(s);if(p)added.location=p;stops.push(added);
+   }
+   completed.push(spec.name);
+  }catch(e){unresolved.push(spec.name);}
+ }));
+ save();try{localStorage.setItem(ADDITIONS_KEY,JSON.stringify(completed));}catch(e){}
+ if(unresolved.length)$('search-status').textContent='Could not resolve: '+unresolved.join(', ')+'. Retry on next page load or search manually.';
+ if(userPosition)for(const stop of stops)resolveStopCoordinates(stop);
+ render();refresh();
 }
 const routeCache=new Map();
 let hoverTimer=null, previewToken=0, dialogToken=0;
@@ -204,17 +252,17 @@ function render(){
    const rows=all.filter(d=>kind==='bus'?product(d)==='bus':kind==='rail'?rail(d):product(d)!=='bus'&&!rail(d));
    const defaultBoard=stop.id===ALB?kind==='bus':stop.id===NOL&&kind!=='other';
    if(!defaultBoard&&!rows.length&&!(kind==='bus'&&!state?.rows&&stop.id!==ALB&&stop.id!==NOL))continue;
-   const partitions=stop.id===ALB&&kind==='bus'?[['↗ Towards Richard-von-Weizsäcker-Platz','north'],['↙ Towards Dominicusstr.','south'],['Direction not identified','unknown']]:[['',null]];
+   const split=stop.id===ALB&&kind==='bus', sides=split?boardingSides(rows):null;
+   const partitions=split?[['↗ Towards Richard-von-Weizsäcker-Platz','north'],['↙ Towards Dominicusstr.','south']]:[['',null]];
    for(const [direction,key] of partitions){
-    const items=key?rows.filter(d=>side(d)===key):rows;
-    if(key==='unknown'&&!items.length)continue;
+    const items=key?rows.filter(d=>sides.get(d)===key||(key==='north'&&!sides.get(d))):rows;
     const card=node('article','board'),head=node('div','board-head'),titleRow=node('div','board-title'),name=node('div','');
-    const heading=node('h2',''),point=stopPoint(stop);
+    const heading=node('h2',''),point=(key?items.filter(d=>sides.get(d)===key).map(d=>coordinates(d.stop)).find(Boolean):null)||stopPoint(stop);
     heading.append(mapLink(stop.name,point,'stop-map-link'));
     heading.append(document.createTextNode(kind==='rail'?' · trains':kind==='bus'?' · buses':''));
     name.append(heading);
     if(direction)name.append(node('div','direction',direction));
-    const distance=boardDistance(stop,items);if(Number.isFinite(distance))name.append(node('div','distance',distanceLabel(distance)));card.dataset.distance=String(distance);
+    const distance=boardDistance(stop,key?items.filter(d=>sides.get(d)===key):items);if(Number.isFinite(distance))name.append(node('div','distance',distanceLabel(distance)));card.dataset.distance=String(distance);
     titleRow.append(node('span','glyph',icon),name);head.append(titleRow);
     const remove=node('button','remove','×');remove.setAttribute('aria-label','Remove '+stop.name);remove.onclick=()=>{stops=stops.filter(s=>s.id!==stop.id);snapshots.delete(stop.id);save();render();};head.append(remove);card.append(head);
     let status=!state?'Loading departures…':state.error?'Refresh failed · '+state.error+(state.rows?' · Previous data (stale)':''):'Updated '+clock(new Date(state.fetched))+' · '+(state.base===API?'VBB':'BVG fallback')+(state.historyLimited?' · Recent history incomplete':'');
@@ -230,7 +278,7 @@ function render(){
      row.append(makeRouteButton(d,stop,state.base,(['bus','subway','suburban','regional','express','tram','ferry'].includes(p)?p:'')+' '+(/^U[0-9]+$/.test(line)?line.toLowerCase():''),line));
      const mid=node('div','');mid.append(node('div','destination',d.direction||d.destination?.name||'Destination unavailable'));
      const known=typeof d.delay==='number'&&Number.isFinite(d.delay)&&!!d.when;
-     const details=[];if(d.cancelled)details.push('Cancelled');else if(known)details.push(d.delay===0?'On time':(d.delay>0?'+':'−')+Math.abs(Math.round(d.delay/60))+' min');else details.push('Timetable');
+     const details=[];if(split&&!sides.get(d))details.push('Boarding side unconfirmed');if(d.cancelled)details.push('Cancelled');else if(known)details.push(d.delay===0?'On time':(d.delay>0?'+':'−')+Math.abs(Math.round(d.delay/60))+' min');else details.push('Timetable');
      if(d.platform||d.plannedPlatform)details.push((kind==='bus'?'Stop ':'Platform ')+(d.platform||d.plannedPlatform));
      if(d.platform&&d.plannedPlatform&&d.platform!==d.plannedPlatform)details.push('Changed from '+d.plannedPlatform);
      if(known&&d.delay!==0&&d.plannedWhen)details.push('Scheduled '+clock(new Date(d.plannedWhen)));
@@ -282,7 +330,7 @@ $('search-form').onsubmit=async e=>{
 };
 $('results').onchange=()=>{$('add').disabled=!$('results').value;};
 $('add').onclick=()=>{const s=matches.find(x=>x.id===$('results').value);if(!s)return;if(stops.some(x=>x.id===s.id)){$('search-status').textContent='This stop is already saved.';return;}const added={id:s.id,name:s.name};const p=coordinates(s);if(p)added.location=p;stops.push(added);save();if(userPosition)resolveStopCoordinates(added);render();refresh();$('search-status').textContent='Added '+s.name;};
-render();refresh();startGps();setInterval(tick,1000);setInterval(()=>{if(!document.hidden)refresh();},30000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh();});
+render();refresh();startGps();installDefaultAdditions();setInterval(tick,1000);setInterval(()=>{if(!document.hidden)refresh();},30000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh();});
 </script>
 </body>
 </html>
