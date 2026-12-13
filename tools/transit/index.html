@@ -22,10 +22,10 @@ button{background:var(--teal);cursor:pointer}button:hover{border-color:var(--blu
 .departure{display:grid;grid-template-columns:52px minmax(0,1fr) 77px;gap:10px;align-items:center;padding:11px 14px;border-bottom:1px solid #896b493d}.departure:last-child{border:0}.line{padding:6px 3px;border-radius:6px;font-weight:700;text-align:center;background:#6c386e;color:white;overflow-wrap:anywhere}.subway{background:#2464a2}.suburban{background:#167448}.regional,.express{background:#a82d40}.tram{background:#a73935}.ferry{background:#206f91}
 .destination{font-weight:600;overflow-wrap:anywhere}.detail{font-size:11px;color:#c4c0af;margin-top:3px;line-height:1.45}.time{text-align:right;font-size:19px;font-weight:700;font-variant-numeric:tabular-nums;color:var(--blue)}.time small{display:block;font-size:11px;font-weight:400}.delayed{color:#ffc185}.cancelled .time,.cancelled .destination{color:#ffb5a5;text-decoration:line-through}.empty{padding:14px 16px;color:#c4c0af}footer{padding:18px 0;font-size:12px;color:#c4c0af}a{color:var(--blue)}#search-status{min-height:20px;font-size:12px;margin-bottom:10px}.clock{margin-left:auto;font-variant-numeric:tabular-nums;color:var(--blue)}label{display:flex;gap:7px;align-items:center}
 @media(max-width:480px){main{padding:10px}.board-head{padding:13px}.departure{padding:10px;gap:7px;grid-template-columns:46px minmax(0,1fr) 66px}.time{font-size:17px}.clock{margin-left:0}}
-.cities{display:flex;gap:6px;margin-top:12px}.city{background:#242521;min-height:32px;padding:6px 16px}.city.active{background:#ffcc00;color:#111;font-weight:700}.city:disabled{opacity:.55}.transport-section{width:100%}.transport-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:12px;align-items:start}.transport-heading{font-size:19px;margin:6px 0 10px}.board-head{padding:10px 12px;background:#ffcc00;color:#161616}.board-head h2{color:#161616;font:700 16px Inter,system-ui,sans-serif}.board-head .remove{color:#161616;border-color:#554000}.board-title{display:flex;align-items:center;gap:8px}.direction{font-size:12px;margin-top:2px}.glyph{display:inline-flex;font-size:23px;align-items:center;justify-content:center;flex-shrink:0}.board{border-radius:8px;background:#22231f}.status{padding:7px 12px;font-size:11px}.departure{padding:6px 10px;grid-template-columns:48px minmax(0,1fr) 64px;gap:7px}.time{font-size:17px}.time small{font-size:11px}.detail{font-size:10px;margin-top:2px}.destination{font-size:13px}.line{padding:4px 2px}.departure.past{opacity:.52}.past .time{color:#bdbbaa;font-size:13px}.past-separator{padding:5px 10px;background:#161714;font-size:11px;color:#bdbbaa}.upcoming-separator{color:#ffcc00}#boards{display:flex;flex-direction:column;gap:16px}.controls label{font-size:12px}.table-head{display:grid;grid-template-columns:48px minmax(0,1fr) 64px;gap:7px;padding:5px 10px;background:#181919;color:#c4c0af;font-size:10px;text-transform:uppercase;letter-spacing:.04em}.table-head span:last-child{text-align:right}.subway.u1{background:#629632}.subway.u2{background:#da421e}.subway.u3{background:#168d80}.subway.u4{background:#f0d300;color:#111}.subway.u7{background:#4394c7}</style>
+.cities{display:flex;gap:6px;margin-top:12px}.city{background:#242521;min-height:32px;padding:6px 16px}.city.active{background:#ffcc00;color:#111;font-weight:700}.city:disabled{opacity:.55}.transport-section{width:100%}.transport-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:12px;align-items:start}.transport-heading{font-size:19px;margin:6px 0 10px}.board-head{padding:10px 12px;background:#ffcc00;color:#161616}.board-head h2{color:#161616;font:700 16px Inter,system-ui,sans-serif}.board-head .remove{color:#161616;border-color:#554000}.board-title{display:flex;align-items:center;gap:8px}.direction{font-size:12px;margin-top:2px}.glyph{display:inline-flex;font-size:23px;align-items:center;justify-content:center;flex-shrink:0}.board{border-radius:8px;background:#22231f}.status{padding:7px 12px;font-size:11px}.departure{padding:6px 10px;grid-template-columns:48px minmax(0,1fr) 64px;gap:7px}.time{font-size:17px}.time small{font-size:11px}.detail{font-size:10px;margin-top:2px}.destination{font-size:13px}.line{padding:4px 2px}.departure.past{opacity:.52}.past .time{color:#bdbbaa;font-size:13px}.past-separator{padding:5px 10px;background:#161714;font-size:11px;color:#bdbbaa}.upcoming-separator{color:#ffcc00}#boards{display:flex;flex-direction:column;gap:16px}.controls label{font-size:12px}.table-head{display:grid;grid-template-columns:48px minmax(0,1fr) 64px;gap:7px;padding:5px 10px;background:#181919;color:#c4c0af;font-size:10px;text-transform:uppercase;letter-spacing:.04em}.table-head span:last-child{text-align:right}.subway.u1{background:#629632}.subway.u2{background:#da421e}.subway.u3{background:#168d80}.subway.u4{background:#f0d300;color:#111}.subway.u7{background:#4394c7}.line.route-trigger{font:inherit;font-weight:700;font-size:13px;border:0;border-radius:6px;min-height:28px;cursor:pointer;padding:4px 2px;width:100%;text-decoration:underline;text-underline-offset:3px}.route-trigger:focus-visible{outline:2px solid #ffcc00;outline-offset:3px}.route-preview{position:fixed;z-index:200;max-width:min(920px,calc(100vw - 24px));width:920px;background:#242521;border:1px solid #896b49;border-radius:10px;padding:12px;box-shadow:0 12px 40px #000b;pointer-events:none}.route-preview[hidden]{display:none}.route-dialog{width:min(1100px,calc(100vw - 24px));max-width:none;max-height:calc(100dvh - 28px);overflow:auto;border:1px solid #896b49;background:#242521;color:var(--paper);border-radius:12px;padding:18px}.route-dialog::backdrop{background:#000b}.route-dialog-head{display:flex;justify-content:space-between;align-items:center;gap:12px}.route-dialog-head h2{font-size:20px}.route-close{background:#181919;border:1px solid #896b49;border-radius:8px;min-height:38px}.route-caption{font-size:12px;color:#c4c0af;margin:8px 0}.route-scroll{overflow-x:auto;overscroll-behavior-x:contain;scrollbar-color:#896b49 #181919;padding:8px 0 12px}.route-track{display:flex;width:max-content;min-width:100%;align-items:stretch;padding:0 10px;--route-color:#ffcc00}.route-station{width:112px;flex-shrink:0;position:relative;text-align:center;display:grid;grid-template-rows:66px 24px 24px;align-items:center}.route-name{font-size:11px;line-height:1.2;padding:4px 5px;align-self:end;overflow-wrap:anywhere;max-height:66px;overflow:hidden}.route-station.current .route-name{color:#ffdc5d;font-weight:700}.route-station:before{content:'';position:absolute;top:76px;left:0;right:0;height:5px;background:var(--route-color)}.route-station:first-child:before{left:50%}.route-station:last-child:before{right:50%}.route-dot{height:13px;width:13px;border:2px solid var(--route-color);background:#242521;border-radius:50%;justify-self:center;z-index:1}.route-station.current .route-dot{background:#ffcc00;border:3px solid white;width:20px;height:20px}.route-station.current .route-time{color:#ffdc5d;font-weight:700}.route-time{font-size:11px;color:#c4c0af}.route-station.skipped .route-name{text-decoration:line-through;opacity:.65}.route-station.skipped .route-dot{opacity:.5}.route-full{margin-top:12px}.route-full .route-station{width:96px}.route-error{color:#ffb5a5;padding:12px 0}.route-list{margin:12px 0 0;padding:0;list-style:none;border-top:1px solid #896b4955}.route-list li{display:flex;align-items:center;gap:8px;padding:6px 4px;border-bottom:1px solid #896b4933;font-size:12px}.route-list li.current{color:#ffdc5d;font-weight:700}.route-list li span:last-child{margin-left:auto;white-space:nowrap}.route-list li.skipped{text-decoration:line-through;opacity:.65}@media(max-width:600px){.route-dialog{padding:12px}.route-dialog-head h2{font-size:16px}.route-station{width:98px}}</style>
 </head>
 <body>
-<header><div class="wrap brand"><img src="../../images/logoemoji.png" alt=""><div><h1>Organon Transit</h1><div class="subtitle">Berlin & Brandenburg · Departure board · v0.02</div></div></div><nav class="wrap cities" aria-label="City"><button class="city active" aria-current="page">Berlin</button><button class="city" disabled title="Coming later">Cologne</button><button class="city" disabled title="Coming later">Hamburg</button></nav></header>
+<header><div class="wrap brand"><img src="../../images/logoemoji.png" alt=""><div><h1>Organon Transit</h1><div class="subtitle">Berlin & Brandenburg · Departure board · v0.03</div></div></div><nav class="wrap cities" aria-label="City"><button class="city active" aria-current="page">Berlin</button><button class="city" disabled title="Coming later">Cologne</button><button class="city" disabled title="Coming later">Hamburg</button></nav></header>
 <main class="wrap">
 <div class="controls"><button id="refresh">Refresh now</button><label>Past <select id="past" aria-label="Past departure window"><option value="0">0 min</option><option value="5">5 min</option><option value="15" selected>15 min</option><option value="30">30 min</option></select></label><label>Next <select id="duration" aria-label="Future departure window"><option value="15">15 min</option><option value="30" selected>30 min</option><option value="45">45 min</option><option value="60">60 min</option><option value="120">120 min</option></select></label><span class="clock" id="clock"></span></div>
 <form id="search-form" class="search"><input id="query" type="search" placeholder="Find another stop, e.g. Eisenacher Str." aria-label="Search stop" required><button id="search-button">Search stops</button><select id="results" aria-label="Matching stops" disabled><option value="">Select a stop</option></select><button id="add" type="button" disabled>+ Add stop</button></form>
@@ -33,6 +33,8 @@ button{background:var(--teal);cursor:pointer}button:hover{border-color:var(--blu
 <div id="boards"></div>
 <footer>Updates every 30 seconds while visible. Times are Berlin local time. Past departures are reported or scheduled times, not proof the vehicle left. Recent history may be incomplete on first load. Real-time estimates are shown when supplied. Saved stops stay in this browser. Data: <a href="https://v6.vbb.transport.rest/" target="_blank" rel="noopener">VBB Transport REST</a> (community service). Not an official BVG departure display.</footer>
 </main>
+<div id="route-preview" class="route-preview" hidden role="tooltip"></div>
+<dialog id="route-dialog" class="route-dialog" aria-labelledby="route-title"><div class="route-dialog-head"><h2 id="route-title">Route details</h2><button id="route-close" class="route-close" type="button" aria-label="Close route">✕ Close</button></div><div id="route-content"></div></dialog>
 <script>
 'use strict';
 const API='https://v6.vbb.transport.rest', FALLBACK='https://v6.bvg.transport.rest';
@@ -57,7 +59,84 @@ function side(d){
  if(/halbauer|lankwitz|busseallee|lichterfelde süd|berliner str|steglitz/.test(s))return 'south';
  return 'unknown';
 }
+const routeCache=new Map();
+let hoverTimer=null, previewToken=0, dialogToken=0;
+const routeColors={bus:'#ffcc00',subway:'#75b2de',suburban:'#39a968',regional:'#d85861',express:'#d85861',tram:'#e26363',ferry:'#56a9d2'};
+const uColors={U1:'#7dad45',U2:'#e64e39',U3:'#168d80',U4:'#efcc00',U5:'#805c39',U6:'#8a4c99',U7:'#4394c7',U8:'#174c9d',U9:'#eb7b35'};
+function routeTitle(d){return (d.line?.name||'Route')+' → '+(d.direction||d.destination?.name||'Destination unavailable');}
+function stopTime(s){return Date.parse(s.departure||s.plannedDeparture||s.arrival||s.plannedArrival);}
+function normalizeName(s){return String(s||'').toLowerCase().replace(/\s*\(berlin\)\s*$/,'').replace(/\s+/g,' ').trim();}
+function matchBoarding(stops,d,stop){
+ const ids=[d.stop?.id,d.stop?.station?.id,stop.id].filter(Boolean).map(String);
+ const names=[d.stop?.name,stop.name].map(normalizeName).filter(Boolean);
+ let candidates=stops.map((s,i)=>({s,i})).filter(({s})=>[s.stop?.id,s.stop?.station?.id].some(id=>id&&ids.includes(String(id))));
+ if(!candidates.length)candidates=stops.map((s,i)=>({s,i})).filter(({s})=>[s.stop?.name,s.stop?.station?.name].map(normalizeName).some(n=>n&&names.includes(n)));
+ if(!candidates.length)return -1;
+ const target=when(d);
+ candidates.sort((a,b)=>(Number.isFinite(stopTime(a.s))?Math.abs(stopTime(a.s)-target):Infinity)-(Number.isFinite(stopTime(b.s))?Math.abs(stopTime(b.s)-target):Infinity));
+ return candidates[0].i;
+}
+async function routeData(d,base){
+ if(!d.tripId)throw Error('No journey identifier supplied for this departure.');
+ const key=base+'|'+d.tripId, cached=routeCache.get(key);
+ if(cached&&Date.now()-cached.at<300000)return cached.promise;
+ if(routeCache.size>100)routeCache.delete(routeCache.keys().next().value);
+ const promise=json(base,'/trips/'+encodeURIComponent(d.tripId)+'?stopovers=true&remarks=false&language=en').then(data=>{
+  const trip=data?.trip||data; if(!Array.isArray(trip?.stopovers)||!trip.stopovers.length)throw Error('No stop sequence returned for this journey.');return trip.stopovers;
+ }).catch(e=>{routeCache.delete(key);throw e;});
+ routeCache.set(key,{at:Date.now(),promise});return promise;
+}
+function drawRoute(target,stops,d,stop,full){
+ target.replaceChildren();
+ const index=matchBoarding(stops,d,stop);
+ if(index<0){target.append(node('p','route-error','The boarding stop could not be matched reliably to this journey.'));return;}
+ const start=Math.max(0,index-10),end=Math.min(stops.length,index+11),before=index-start,after=end-index-1;
+ target.append(node('p','route-caption',before+' stops before · '+stop.name+' · '+after+' stops after · travel direction →'));
+ const scroll=node('div','route-scroll'),track=node('div','route-track');
+ track.style.setProperty('--route-color',uColors[d.line?.name]||routeColors[product(d)]||'#ffcc00');
+ for(let i=start;i<end;i++){
+  const s=stops[i],current=i===index,cancelled=s.cancelled||s.passBy,cell=node('div','route-station'+(current?' current':'')+(cancelled?' skipped':''));
+  const name=s.stop?.name||'Unnamed stop',t=stopTime(s);
+  cell.append(node('div','route-name',name),node('span','route-dot'),node('div','route-time',Number.isFinite(t)?clock(new Date(t)):'—'));
+  if(current)cell.setAttribute('aria-current','location');
+  track.append(cell);
+ }
+ scroll.append(track);target.append(scroll);
+ const current=track.querySelector('.current');if(current)requestAnimationFrame(()=>{scroll.scrollLeft=Math.max(0,current.offsetLeft-track.offsetLeft-scroll.clientWidth/2+current.offsetWidth/2);});
+ if(full){
+  const list=node('ol','route-list');
+  for(let i=start;i<end;i++){const s=stops[i],t=stopTime(s),li=node('li',(i===index?'current':'')+((s.cancelled||s.passBy)?' skipped':''));li.append(node('span','',i===index?'● You board here':'○ '+(i<index?'−'+(index-i):'+'+(i-index))),node('span','',s.stop?.name||'Unnamed stop'),node('span','',Number.isFinite(t)?clock(new Date(t)):'—'));list.append(li);}
+  target.append(list);
+ }
+}
+function hidePreview(){clearTimeout(hoverTimer);previewToken++;$('route-preview').hidden=true;}
+function placePreview(anchor){const el=$('route-preview'),r=anchor.getBoundingClientRect();const w=el.offsetWidth,h=el.offsetHeight;el.style.left=Math.max(12,Math.min(innerWidth-w-12,r.left))+'px';el.style.top=Math.max(8,Math.min(innerHeight-h-8,r.bottom+8))+'px';}
+async function previewRoute(anchor,d,stop,base){
+ if(!anchor.isConnected||$('route-dialog').open)return;
+ const token=++previewToken,el=$('route-preview');el.hidden=false;el.replaceChildren(node('strong','',routeTitle(d)),node('p','route-caption','Loading route…'));placePreview(anchor);
+ try{const stops=await routeData(d,base);if(token!==previewToken||!anchor.isConnected)return;el.replaceChildren(node('strong','',routeTitle(d)));const body=node('div','');el.append(body);drawRoute(body,stops,d,stop,false);placePreview(anchor);}
+ catch(e){if(token!==previewToken)return;el.replaceChildren(node('strong','',routeTitle(d)),node('p','route-error',e.message||'Route unavailable'));placePreview(anchor);}
+}
+async function openRoute(d,stop,base){
+ hidePreview();const dialog=$('route-dialog'),target=$('route-content'),token=++dialogToken;$('route-title').textContent=routeTitle(d);
+ target.replaceChildren(node('p','route-caption','Loading route…'));if(!dialog.open)dialog.showModal();
+ try{const stops=await routeData(d,base);if(token===dialogToken&&dialog.open)drawRoute(target,stops,d,stop,true);}
+ catch(e){if(token===dialogToken&&dialog.open)target.replaceChildren(node('p','route-error',e.message||'Route unavailable'));}
+}
+$('route-close').onclick=()=>$('route-dialog').close();
+$('route-dialog').addEventListener('close',()=>{dialogToken++;});
+$('route-dialog').addEventListener('click',e=>{if(e.target===$('route-dialog')){const r=e.target.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)e.target.close();}});
+window.addEventListener('scroll',hidePreview,{passive:true});window.addEventListener('resize',hidePreview);
+function makeRouteButton(d,stop,base,cls,line){
+ const button=node('button','line route-trigger '+cls,line);button.type='button';button.setAttribute('aria-label','View stops for '+routeTitle(d));button.title='Click or tap to view route';
+ button.addEventListener('pointerenter',e=>{if(e.pointerType==='touch')return;hidePreview();hoverTimer=setTimeout(()=>previewRoute(button,d,stop,base),250);});
+ button.addEventListener('pointerleave',hidePreview);
+ button.addEventListener('focus',()=>{hidePreview();hoverTimer=setTimeout(()=>previewRoute(button,d,stop,base),250);});
+ button.addEventListener('blur',hidePreview);
+ button.addEventListener('click',()=>openRoute(d,stop,base));return button;
+}
 function render(){
+ hidePreview();
  const board=$('boards');board.replaceChildren();
  if(!stops.length){board.append(node('p','empty','No stops saved. Search above to add one.'));return;}
  const now=Date.now(),past=Number($('past').value),future=Number($('duration').value);
@@ -89,7 +168,7 @@ function render(){
      if(last!==pastRow){last=pastRow;card.append(node('div','past-separator'+(!pastRow?' upcoming-separator':''),pastRow?'Previous departures':'Upcoming departures'));}
      const row=node('div','departure'+(d.cancelled?' cancelled':'')+(pastRow?' past':''));
      const p=product(d),line=d.line?.name||'—';
-     row.append(node('span','line '+(['bus','subway','suburban','regional','express','tram','ferry'].includes(p)?p:'')+' '+(/^U[0-9]+$/.test(line)?line.toLowerCase():''),line));
+     row.append(makeRouteButton(d,stop,state.base,(['bus','subway','suburban','regional','express','tram','ferry'].includes(p)?p:'')+' '+(/^U[0-9]+$/.test(line)?line.toLowerCase():''),line));
      const mid=node('div','');mid.append(node('div','destination',d.direction||d.destination?.name||'Destination unavailable'));
      const known=typeof d.delay==='number'&&Number.isFinite(d.delay)&&!!d.when;
      const details=[];if(d.cancelled)details.push('Cancelled');else if(known)details.push(d.delay===0?'On time':(d.delay>0?'+':'−')+Math.abs(Math.round(d.delay/60))+' min');else details.push('Timetable');
