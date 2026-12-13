@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Organon Transit</title>
+<meta name="robots" content="noindex">
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Inter:wght@400;500;600;700&display=swap');
+:root{color-scheme:dark;--ochre:#e0a360;--bronze:#896b49;--blue:#75b2de;--paper:#f5f0db;--bg:#181919;--card:#292a24;--teal:#26615c}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--paper);font:14px Inter,system-ui,sans-serif}
+header{background:linear-gradient(110deg,#181919e8,#292a24e0),url('../../images/stonetext.jpg');border-bottom:1px solid var(--bronze);padding:18px 16px}
+.wrap{max-width:1100px;margin:auto}h1,h2{font-family:Cinzel,Georgia,serif;color:var(--ochre);margin:0}h1{font-size:clamp(22px,5vw,32px)}h2{font-size:20px}
+.brand{display:flex;align-items:center;gap:12px}.brand img{width:45px;height:45px;object-fit:contain}.subtitle,small,.muted{color:#c4c0af}
+main{padding:16px}.controls{display:flex;flex-wrap:wrap;gap:9px;align-items:center;margin-bottom:12px}
+button,input,select{font:inherit;border:1px solid var(--bronze);border-radius:999px;background:#181919;color:var(--paper);padding:10px 14px;min-height:42px}
+button{background:var(--teal);cursor:pointer}button:hover{border-color:var(--blue)}button:disabled{opacity:.5;cursor:default}input{min-width:0;width:100%}input:focus,select:focus,button:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.search{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px}.search input{flex:1 1 200px}.search select{flex:1 1 220px;min-width:0;max-width:100%}
+#boards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,390px),1fr));gap:16px;align-items:start}
+.board{background:var(--card);border:1px solid var(--bronze);border-radius:16px;overflow:hidden}.board-head{padding:16px;display:flex;justify-content:space-between;align-items:center;gap:8px}.remove{background:transparent;padding:5px 10px;min-height:32px;color:#d9b7a9;font-size:12px}
+.status{padding:0 16px 10px;font-size:12px;color:#c4c0af}.status.error{color:#ffb5a5}.mode-heading{padding:9px 16px;background:#181919;color:var(--blue);font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
+.departure{display:grid;grid-template-columns:52px minmax(0,1fr) 77px;gap:10px;align-items:center;padding:11px 14px;border-bottom:1px solid #896b493d}.departure:last-child{border:0}.line{padding:6px 3px;border-radius:6px;font-weight:700;text-align:center;background:#6c386e;color:white;overflow-wrap:anywhere}.subway{background:#2464a2}.suburban{background:#167448}.regional,.express{background:#a82d40}.tram{background:#a73935}.ferry{background:#206f91}
+.destination{font-weight:600;overflow-wrap:anywhere}.detail{font-size:11px;color:#c4c0af;margin-top:3px;line-height:1.45}.time{text-align:right;font-size:19px;font-weight:700;font-variant-numeric:tabular-nums;color:var(--blue)}.time small{display:block;font-size:11px;font-weight:400}.delayed{color:#ffc185}.cancelled .time,.cancelled .destination{color:#ffb5a5;text-decoration:line-through}.empty{padding:14px 16px;color:#c4c0af}footer{padding:18px 0;font-size:12px;color:#c4c0af}a{color:var(--blue)}#search-status{min-height:20px;font-size:12px;margin-bottom:10px}.clock{margin-left:auto;font-variant-numeric:tabular-nums;color:var(--blue)}label{display:flex;gap:7px;align-items:center}
+@media(max-width:480px){main{padding:10px}.board-head{padding:13px}.departure{padding:10px;gap:7px;grid-template-columns:46px minmax(0,1fr) 66px}.time{font-size:17px}.clock{margin-left:0}}
+</style>
+</head>
+<body>
+<header><div class="wrap brand"><img src="../../images/logoemoji.png" alt=""><div><h1>Organon Transit</h1><div class="subtitle">Berlin & Brandenburg · Departure board · v0.01</div></div></div></header>
+<main class="wrap">
+<div class="controls"><button id="refresh">Refresh now</button><label>Next <select id="duration" aria-label="Departure window"><option value="30">30 min</option><option value="60" selected>60 min</option><option value="120">120 min</option></select></label><span class="clock" id="clock"></span></div>
+<form id="search-form" class="search"><input id="query" type="search" placeholder="Find another stop, e.g. Eisenacher Str." aria-label="Search stop" required><button id="search-button">Search stops</button><select id="results" aria-label="Matching stops" disabled><option value="">Select a stop</option></select><button id="add" type="button" disabled>+ Add stop</button></form>
+<div id="search-status" role="status" class="muted"></div>
+<div id="boards"></div>
+<footer>Updates every 30 seconds while visible. Times are Berlin local time. Real-time estimates are shown when supplied; timetable-only services are labelled. Saved stops stay in this browser. Data: <a href="https://v6.vbb.transport.rest/" target="_blank" rel="noopener">VBB Transport REST</a> (community service). Not an official BVG departure display.</footer>
+</main>
+<script>
+'use strict';
+const API='https://v6.vbb.transport.rest', FALLBACK='https://v6.bvg.transport.rest';
+const KEY='organon-transit-stops-v1';
+const defaults=[{id:'900054151',name:'Albertstr.'},{id:'900056102',name:'U Nollendorfplatz'}];
+const $=id=>document.getElementById(id);
+let stops=defaults.map(s=>({...s})), matches=[], snapshots=new Map(), busy=false, rerun=false, generation=0;
+try{const saved=JSON.parse(localStorage.getItem(KEY));if(Array.isArray(saved))stops=saved.filter(s=>s&&typeof s.id==='string'&&typeof s.name==='string');}catch(e){}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(stops));}catch(e){$('search-status').textContent='Browser storage unavailable; stops will not persist.';}}
+function node(tag,cls,txt){const el=document.createElement(tag);if(cls)el.className=cls;if(txt!==undefined)el.textContent=txt;return el;}
+function clock(t){return new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Berlin',hour:'2-digit',minute:'2-digit',hour12:false}).format(t);}
+function tick(){ $('clock').textContent=clock(new Date())+' Berlin'; for(const el of document.querySelectorAll('[data-when]')){const ms=Number(el.dataset.when)-Date.now();el.firstChild.nodeValue=ms<=0?'Now':Math.ceil(ms/60000)+' min';}}
+async function json(base,path){const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),12000);try{const response=await fetch(base+path,{signal:controller.signal,cache:'no-store'});if(!response.ok)throw Error('HTTP '+response.status);return await response.json();}finally{clearTimeout(timeout);}}
+async function request(path,validate){let last;for(const base of [API,FALLBACK]){try{const data=await json(base,path);if(!validate(data))throw Error('Unexpected response format');return {data,base};}catch(e){last=e;}}throw last;}
+const product=d=>d.line?.product||d.line?.mode||'other';
+const groups=[['Buses',d=>product(d)==='bus'],['Trains · U-Bahn / S-Bahn / rail',d=>['subway','suburban','regional','express','train'].includes(product(d))],['Trams & other transport',d=>!['bus','subway','suburban','regional','express','train'].includes(product(d))]];
+function render(){
+ const board=$('boards');board.replaceChildren();
+ if(!stops.length)board.append(node('p','empty','No stops saved. Search above to add one.'));
+ for(const stop of stops){
+  const card=node('section','board'),head=node('div','board-head'),remove=node('button','remove','Remove');
+  remove.setAttribute('aria-label','Remove '+stop.name);remove.onclick=()=>{stops=stops.filter(s=>s.id!==stop.id);snapshots.delete(stop.id);save();render();};
+  head.append(node('h2','',stop.name),remove);card.append(head);
+  const state=snapshots.get(stop.id);
+  if(!state){card.append(node('div','status','Loading departures…'));board.append(card);continue;}
+  let status=state.error?'Could not refresh: '+state.error+(state.rows?' · Previous data (stale)':''):'Updated '+clock(new Date(state.fetched))+' · '+(state.base===API?'VBB':'BVG fallback');
+  if(state.error&&state.fetched)status+=' · Last update '+clock(new Date(state.fetched));
+  card.append(node('div','status'+(state.error?' error':''),status));
+  if(!state.rows){card.append(node('div','empty','No data available. Try Refresh now.'));board.append(card);continue;}
+  const rows=state.rows.filter(d=>{const t=Date.parse(d.when||d.plannedWhen);return Number.isFinite(t)&&t>Date.now()-60000;}).sort((a,b)=>Date.parse(a.when||a.plannedWhen)-Date.parse(b.when||b.plannedWhen));
+  if(!rows.length)card.append(node('div','empty','No upcoming departures returned for this time window.'));
+  for(const [label,test] of groups){
+   const items=rows.filter(test);if(!items.length)continue;
+   card.append(node('div','mode-heading',label));
+   for(const d of items){
+    const row=node('div','departure'+(d.cancelled?' cancelled':''));
+    const p=product(d);row.append(node('span','line '+(['bus','subway','suburban','regional','express','tram','ferry'].includes(p)?p:''),d.line?.name||'—'));
+    const mid=node('div','');mid.append(node('div','destination',d.direction||d.destination?.name||'Destination unavailable'));
+    const actual=d.when||d.plannedWhen, t=Date.parse(actual), known=typeof d.delay==='number'&&Number.isFinite(d.delay)&&!!d.when;
+    const details=[];if(d.cancelled)details.push('Cancelled');else if(known)details.push(d.delay===0?'On time':(d.delay>0?'+':'−')+Math.abs(Math.round(d.delay/60))+' min');else details.push('Timetable / no confirmed live estimate');
+    if(d.platform||d.plannedPlatform)details.push('Platform '+(d.platform||d.plannedPlatform));if(d.platform&&d.plannedPlatform&&d.platform!==d.plannedPlatform)details.push('Changed from '+d.plannedPlatform);
+    if(known&&d.delay!==0&&d.plannedWhen)details.push('Scheduled '+clock(new Date(d.plannedWhen)));
+    mid.append(node('div','detail',details.join(' · ')));row.append(mid);
+    const time=node('div','time'+(known&&d.delay>0?' delayed':''),d.cancelled?'Cancelled':Math.max(0,Math.ceil((t-Date.now())/60000))+' min');
+    if(!d.cancelled)time.dataset.when=String(t);time.append(node('small','',clock(new Date(t))));row.append(time);card.append(row);
+   }
+  }
+  board.append(card);
+ }
+ tick();
+}
+async function refresh(){
+ if(busy){rerun=true;return;}busy=true;$('refresh').disabled=true;
+ const token=generation, duration=$('duration').value, current=[...stops];
+ try{
+  await Promise.all(current.map(async stop=>{
+   try{
+    const path='/stops/'+encodeURIComponent(stop.id)+'/departures?'+new URLSearchParams({duration,remarks:'true',language:'en'});
+    const {data,base}=await request(path,d=>Array.isArray(d?.departures)||Array.isArray(d));
+    if(token===generation&&stops.some(s=>s.id===stop.id))snapshots.set(stop.id,{rows:Array.isArray(data)?data:data.departures,fetched:Date.now(),base});
+   }catch(e){if(token===generation&&stops.some(s=>s.id===stop.id))snapshots.set(stop.id,{...snapshots.get(stop.id),error:e.message||'Network error'});}
+   if(token===generation)render();
+  }));
+ }finally{busy=false;$('refresh').disabled=false;if(rerun){rerun=false;refresh();}}
+}
+$('refresh').onclick=refresh;
+$('duration').onchange=()=>{generation++;snapshots.clear();render();refresh();};
+$('search-form').onsubmit=async e=>{
+ e.preventDefault();const query=$('query').value.trim();if(!query)return;
+ $('search-button').disabled=true;$('add').disabled=true;$('results').disabled=true;$('results').replaceChildren(new Option('Searching…',''));$('search-status').textContent='';
+ try{const {data}=await request('/locations?'+new URLSearchParams({query,results:'15',stops:'true',addresses:'false',poi:'false',language:'en'}),Array.isArray);
+  matches=data.filter(s=>s.id&&s.name&&['stop','station'].includes(s.type));$('results').replaceChildren(new Option('Select a stop',''));
+  for(const s of matches){const products=Object.entries(s.products||{}).filter(([,v])=>v).map(([k])=>({subway:'U-Bahn',suburban:'S-Bahn',regional:'RE/RB',express:'IC/ICE',bus:'Bus',tram:'Tram',ferry:'Ferry'}[k]||k)).join(', ');$('results').append(new Option(s.name+(products?' · '+products:''),s.id));}
+  $('results').disabled=!matches.length;$('search-status').textContent=matches.length?'Choose a matching stop and press Add stop.':'No stops found. Try a different spelling.';
+ }catch(e){$('results').replaceChildren(new Option('Search unavailable',''));$('search-status').textContent='Search failed: '+(e.message||'Network error');}finally{$('search-button').disabled=false;}
+};
+$('results').onchange=()=>{$('add').disabled=!$('results').value;};
+$('add').onclick=()=>{const s=matches.find(x=>x.id===$('results').value);if(!s)return;if(stops.some(x=>x.id===s.id)){$('search-status').textContent='This stop is already saved.';return;}stops.push({id:s.id,name:s.name});save();render();refresh();$('search-status').textContent='Added '+s.name;};
+render();refresh();setInterval(tick,1000);setInterval(()=>{if(!document.hidden)refresh();},30000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh();});
+</script>
+</body>
+</html>
