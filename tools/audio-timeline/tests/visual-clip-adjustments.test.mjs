@@ -51,3 +51,40 @@ test('preview and offline source clocks both honor 1.5x playback speed',()=>{
     assert.equal(getTrackSourceTime(track,4),4);
     assert.equal(clipSourceTime(track,4),4);
 });
+test('project-pixel position has identical framing at normal, fast and low preview sizes',()=>{
+    const track=clip();
+    for(const [property,values] of Object.entries({
+        'transform.scale':[1.15,1.15],
+        'transform.x':[130,-130],
+        'transform.y':[72,-72]
+    })){
+        upsertVisualKeyframe(track,property,track.start,values[0]);
+        upsertVisualKeyframe(track,property,track.start+track.clipDuration,values[1]);
+    }
+    function sample(time,width,height,projectWidth=width,projectHeight=height){
+        const calls=[];
+        const ctx={globalAlpha:1,filter:'none',translate:(...p)=>calls.push(['translate',...p]),
+            rotate:r=>calls.push(['rotate',r]),scale:(...p)=>calls.push(['scale',...p])};
+        applyVisualContext(ctx,track,time,width,height,projectWidth,projectHeight);
+        return calls.map(([name,x,y])=>name==='translate'?[name,x/width,y/height]:[name,x,y]);
+    }
+    for(const time of [2,3.25,4.5,5.75,7,5.75,2]){
+        const full=sample(time,1920,1080);
+        assert.deepEqual(sample(time,960,540,1920,1080),full);
+        assert.deepEqual(sample(time,480,270,1920,1080),full);
+    }
+});
+test('existing direct transform calls and full-resolution rendering retain project-pixel offsets',()=>{
+    const track=clip();track.transform={scale:1.15,x:40,y:-20,rotation:0,opacity:.8};
+    function sample(projectDimensions){
+        const calls=[];
+        const ctx={globalAlpha:1,filter:'none',translate:(...p)=>calls.push(['translate',...p]),
+            rotate:r=>calls.push(['rotate',r]),scale:(...p)=>calls.push(['scale',...p])};
+        applyVisualContext(ctx,track,3,640,360,...projectDimensions);
+        return {calls,alpha:ctx.globalAlpha,filter:ctx.filter};
+    }
+    assert.deepEqual(sample([]),sample([640,360]));
+    assert.deepEqual(sample([]).calls[0],['translate',360,160]);
+    assert.equal(sample([]).alpha,.8);
+});
+

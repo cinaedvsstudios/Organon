@@ -954,8 +954,39 @@ import { PROJECT_RECOVERY_KEY, MAX_RECOVERY_JSON_BYTES, createRecoveryRecord, pa
                     relativePath:String(e.relativePath||''),hiddenFromBin:Boolean(e.hiddenFromBin),needsRelink:true}));
         } catch(error) { console.warn('Could not restore media index:',error); }
     }
+    // The existing Project Files CSS fixes rows at 62px with a 7px gap.
+    // Keep the entire metadata model; mount only viewport rows and the focused
+    // row, with exact-height spacers for omitted rows.
+    const MEDIA_ROW_HEIGHT=62, MEDIA_ROW_GAP=7;
+    const MEDIA_ROW_STEP=MEDIA_ROW_HEIGHT+MEDIA_ROW_GAP;
+    let mediaWindowKey='',mediaPointerRow=null,mediaWindowPending=false;
+    function getMediaWindow(count,scrollTop,height,focusedIndex=-1){
+        const size=Math.max(MEDIA_ROW_STEP,Number(height)||8*MEDIA_ROW_STEP);
+        // Clamp an old scroll position after a large deletion or project reopen.
+        const maxTop=Math.max(0,count*MEDIA_ROW_STEP-MEDIA_ROW_GAP+18-size);
+        const top=Math.min(maxTop,Math.max(0,Number(scrollTop)||0));
+        const first=Math.max(0,Math.min(count,Math.floor((top-size)/MEDIA_ROW_STEP)));
+        const last=Math.max(first,Math.min(count,Math.ceil((top+2*size)/MEDIA_ROW_STEP)));
+        const indices=[];
+        for(let i=first;i<last;i++)indices.push(i);
+        if(focusedIndex>=0&&focusedIndex<count&&!indices.includes(focusedIndex)){
+            indices.push(focusedIndex);indices.sort((a,b)=>a-b);
+        }
+        return indices;
+    }
+    function appendMediaGap(parent,rows){
+        if(rows<=0)return;
+        const spacer=document.createElement('div');
+        spacer.className='media-window-gap';
+        spacer.setAttribute('aria-hidden','true');
+        spacer.style.flex='0 0 '+(rows*MEDIA_ROW_STEP-MEDIA_ROW_GAP)+'px';
+        parent.appendChild(spacer);
+    }
+    elements.fileList.addEventListener('scroll',()=>renderMediaWindow(),{passive:true});
+    if(typeof ResizeObserver!=='undefined')new ResizeObserver(()=>renderMediaWindow()).observe(elements.fileList);
+
     function renderFiles() {
-        elements.fileList.innerHTML = '';
+        mediaWindowPending=true;
         const visibleFiles=state.files.filter(entry=>!entry.hiddenFromBin);
         elements.fileCount.textContent = `${visibleFiles.length} media`;
         const unlinked=visibleFiles.filter(entry=>!entry.file).length;
@@ -963,13 +994,37 @@ import { PROJECT_RECOVERY_KEY, MAX_RECOVERY_JSON_BYTES, createRecoveryRecord, pa
             ? `${unlinked} remembered · reconnect or reimport` : state.savedFileHandles.size
                 ? `${state.savedFileHandles.size} local file handle${state.savedFileHandles.size===1?'':'s'} saved` : 'File names saved · use Import/Browse to remember access';
         persistMediaIndex();
+        renderMediaWindow(true);
+    }
+
+    function renderMediaWindow(force=false){
+        if(mediaPointerRow){mediaWindowPending ||= force;return}
+        const list=elements.fileList,visibleFiles=state.files.filter(entry=>!entry.hiddenFromBin);
+        const focused=document.activeElement?.closest?.('.file-row');
+        const focusedId=focused&&list.contains(focused)?focused.dataset.fileId:null;
+        const focusedIndex=visibleFiles.findIndex(entry=>entry.id===focusedId);
+        const scrollTop=list.scrollTop;
+        // Outside the existing fixed-height Project Files layout, retain the
+        // original full list rather than assuming a different row geometry.
+        const indices=list.closest('.project-column')
+            ?getMediaWindow(visibleFiles.length,scrollTop,list.clientHeight,focusedIndex)
+            :visibleFiles.map((_,i)=>i);
+        const key=visibleFiles.length+':'+indices.join(',');
+        if(!force&&!mediaWindowPending&&key===mediaWindowKey)return;
+        mediaWindowKey=key;mediaWindowPending=false;
+        list.innerHTML='';
         if (!visibleFiles.length) {
             elements.fileList.innerHTML = state.tracks.length
                 ? '<div class="empty-file-list">Media list empty.<br>Timeline sources remain available; import to add files to the bin.</div>'
                 : '<div class="empty-file-list">No project files yet.<br>Import or drop media here first.</div>';
             return;
         }
-        for (const entry of visibleFiles) {
+        const fragment=document.createDocumentFragment();
+        let previous=-1,restoreFocus=null;
+        for(const index of indices){
+            appendMediaGap(fragment,index-previous-1);
+            previous=index;
+            const entry=visibleFiles[index];
             const row = document.createElement('div');
             row.className = `file-row kind-${entry.kind}${entry.id === state.selectedFileId ? ' active' : ''}${!entry.file ? ' is-unlinked' : ''}`;
             // Native HTML drag was unreliable after the v0.17 lane update in some Chromium builds.
@@ -987,12 +1042,15 @@ import { PROJECT_RECOVERY_KEY, MAX_RECOVERY_JSON_BYTES, createRecoveryRecord, pa
 
             const clearPointerDrag = () => {
                 if (!pointerDrag) return;
-                try { row.releasePointerCapture?.(pointerDrag.pointerId); } catch (_) { /* no-op */ }
-                pointerDrag.ghost?.remove();
+                const releasing=pointerDrag;
+                pointerDrag=null;
+                if(mediaPointerRow===row)mediaPointerRow=null;
+                try { row.releasePointerCapture?.(releasing.pointerId); } catch (_) { /* no-op */ }
+                releasing.ghost?.remove();
                 row.classList.remove('is-dragging');
                 timeline.clearProjectFileDropHighlights?.();
                 timeline.endProjectFileDrag();
-                pointerDrag = null;
+                requestAnimationFrame(()=>renderMediaWindow(mediaWindowPending));
             };
 
             const movePointerDrag = (event) => {
@@ -1028,13 +1086,14 @@ import { PROJECT_RECOVERY_KEY, MAX_RECOVERY_JSON_BYTES, createRecoveryRecord, pa
             row.addEventListener('pointerdown', (event) => {
                 if (event.button !== 0 || !entry.file) return;
                 pointerDrag = { pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, started: false, ghost: null };
+                mediaPointerRow=row;
                 row.setPointerCapture?.(event.pointerId);
             });
             row.addEventListener('pointermove', movePointerDrag);
             row.addEventListener('pointerup', finishPointerDrag);
             row.addEventListener('pointercancel', clearPointerDrag);
             row.addEventListener('lostpointercapture', () => {
-                if (pointerDrag?.started) clearPointerDrag();
+                if(pointerDrag)clearPointerDrag();
             });
             row.addEventListener('click', () => {
                 if (suppressClick) return;
@@ -1043,6 +1102,18 @@ import { PROJECT_RECOVERY_KEY, MAX_RECOVERY_JSON_BYTES, createRecoveryRecord, pa
                 renderFiles();
             });
             row.addEventListener('keydown', (event) => {
+                // A virtual window must not skip the next logical row on Tab.
+                if(event.key==='Tab'&&!event.ctrlKey&&!event.altKey&&!event.metaKey){
+                    const next=index+(event.shiftKey?-1:1);
+                    if(next>=0&&next<visibleFiles.length&&!indices.includes(next)){
+                        event.preventDefault();
+                        list.scrollTop=Math.max(0,next*MEDIA_ROW_STEP);
+                        renderMediaWindow(true);
+                        const target=[...list.querySelectorAll('.file-row')].find(n=>n.dataset.fileId===visibleFiles[next].id);
+                        target?.focus({preventScroll:true});
+                        return;
+                    }
+                }
                 if (event.key === 'Enter' || event.key === ' ') {
                     event.preventDefault();
                     if (!entry.file) { void reconnectOneRememberedFile(entry); return; }
@@ -1050,8 +1121,13 @@ import { PROJECT_RECOVERY_KEY, MAX_RECOVERY_JSON_BYTES, createRecoveryRecord, pa
                     renderFiles();
                 }
             });
-            elements.fileList.appendChild(row);
+            fragment.appendChild(row);
+            if(entry.id===focusedId)restoreFocus=row;
         }
+        appendMediaGap(fragment,visibleFiles.length-previous-1);
+        list.appendChild(fragment);
+        list.scrollTop=scrollTop;
+        restoreFocus?.focus({preventScroll:true});
     }
 
 
@@ -2666,7 +2742,7 @@ import { PROJECT_RECOVERY_KEY, MAX_RECOVERY_JSON_BYTES, createRecoveryRecord, pa
         showToast(`${selected.length} clips grouped — dragging one moves the group`);
     }
 
-    function openContextMenu(trackId, x, y) {
+    function openContextMenu(trackId, x, y, workspaceHint = null) {
         hideLaneContextMenu();
         selectTrack(trackId);
         state.contextTrackId = trackId;
@@ -2678,7 +2754,7 @@ import { PROJECT_RECOVERY_KEY, MAX_RECOVERY_JSON_BYTES, createRecoveryRecord, pa
         elements.contextDuplicate.disabled = !track.file;
         elements.contextDuplicate.title = track.file ? 'Duplicate this clip immediately after the original' : 'Reconnect this clip’s source before duplicating it';
         const clipNode=[...document.querySelectorAll('.timeline-clip')].find(node=>node.dataset.trackId===trackId);
-        const workspace=clipNode?.closest('.lane-workspace');
+        const workspace=workspaceHint || clipNode?.closest('.lane-workspace');
         state.contextClickTime=workspace
             ? clamp((x-workspace.getBoundingClientRect().left)/timeline.pixelsPerSecond,0,timeline.getViewDuration())
             : engine.currentTime;

@@ -365,7 +365,8 @@ export class AdvancedOfflineExporter {
                 soundMedia: null,
                 audioNode: null, gainNode: null, objectUrl: null,
             }));
-            renderer.tracks = localTracks;
+            if(typeof renderer.prepareFixedRenderTracks==='function')renderer.prepareFixedRenderTracks(localTracks);
+            else renderer.tracks = localTracks;
             const clones = new Map(localTracks.map(track => [track.id, track]));
             const sinks = await this.videoSinks(MB, tracks);
             this.assertActive();

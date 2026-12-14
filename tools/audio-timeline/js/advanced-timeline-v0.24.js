@@ -79,12 +79,18 @@ export class AdvancedTimeline {
         // The timeline can span the preview and inspector columns. Recompute
         // its ruler and lane widths whenever that shared viewport resizes.
         this.lastViewportWidth=this.scrollElement?.clientWidth || 0;
+        this.renderedViewportKey = '';
+        this.scrollElement?.addEventListener('scroll',()=>{
+            // Never replace a node holding pointer capture during a clip drag.
+            if(this.dragState || this.activeProjectFileId)return;
+            if(this.getRenderViewport().key!==this.renderedViewportKey)this.render();
+        },{passive:true});
         if(this.scrollElement && typeof ResizeObserver!=='undefined'){
             this.viewportObserver=new ResizeObserver(()=>{
                 const width=this.scrollElement.clientWidth;
                 if(width>0 && width!==this.lastViewportWidth){
                     this.lastViewportWidth=width;
-                    this.render();
+                    if(!this.dragState && !this.activeProjectFileId)this.render();
                 }
             });
             this.viewportObserver.observe(this.scrollElement);
@@ -92,7 +98,7 @@ export class AdvancedTimeline {
     }
 
     beginProjectFileDrag(fileId) { this.activeProjectFileId = String(fileId || ''); }
-    endProjectFileDrag() { this.activeProjectFileId = ''; }
+    endProjectFileDrag() { this.activeProjectFileId = ''; if(!this.dragState && this.getRenderViewport().key!==this.renderedViewportKey)this.render(); }
     setSelectionMode(enabled) { this.selectionMode = Boolean(enabled); }
 
     getProjectFileId(event) {
@@ -481,9 +487,27 @@ export class AdvancedTimeline {
         if(['video','sticker','background'].includes(track.type))this.renderVisualTransitionMarkers(clip,track);
     }
 
+    // Clip positions remain in the original full-width workspace. Retain one
+    // viewport of overscan on either side of the current scroll bucket.
+    getRenderViewport() {
+        const width=this.scrollElement?.clientWidth||0;
+        if(width<=0)return {left:0,right:Infinity,key:'all'};
+        const scroll=Math.max(0,this.scrollElement.scrollLeft||0);
+        const bucket=Math.floor(scroll/width);
+        return {left:Math.max(0,(bucket-1)*width-this.labelWidth),
+            right:(bucket+3)*width-this.labelWidth,key:width+':'+bucket+':'+this.pixelsPerSecond};
+    }
+
+    clipIntersectsViewport(track,viewport) {
+        const left=Math.max(0,(Number(track.start)||0)*this.pixelsPerSecond);
+        const right=left+Math.max(26,this.getClipDuration(track)*this.pixelsPerSecond);
+        return left<viewport.right && right>viewport.left;
+    }
+
     applySelectionState() {
+        const selectedLanes=new Set(this.tracks.filter(track=>this.selectedTrackIds.has(track.id)).map(track=>String(track.laneId||track.id)));
         this.lanesElement?.querySelectorAll('.timeline-lane').forEach((lane) => {
-            const hasSelected = [...lane.querySelectorAll('.timeline-clip')].some((clip) => this.selectedTrackIds.has(clip.dataset.trackId));
+            const hasSelected = selectedLanes.has(lane.dataset.laneId);
             lane.classList.toggle('selected', hasSelected);
         });
         this.lanesElement?.querySelectorAll('.timeline-clip').forEach((clip) => {
@@ -495,6 +519,8 @@ export class AdvancedTimeline {
         if (!this.lanesElement || !this.rulerElement) return;
         this.updateLayoutMetrics();
         const lanes = this.getDisplayLanes();
+        const viewport=this.getRenderViewport();
+        this.renderedViewportKey=viewport.key;
         this.lanesElement.innerHTML = '';
         if (this.emptyElement) this.emptyElement.hidden = lanes.length > 0;
 
@@ -526,6 +552,7 @@ export class AdvancedTimeline {
             this.installWorkspaceEvents(workspace, laneModel);
 
             for (const track of laneModel.tracks) {
+                if(!this.clipIntersectsViewport(track,viewport))continue;
                 const clip = document.createElement('div');
                 const hasSource = Boolean(track.sourceName);
                 clip.className = `timeline-clip ${defaults.className}${hasSource ? '' : ' placeholder'}${this.selectedTrackIds.has(track.id) ? ' selected' : ''}${track.groupId ? ' grouped' : ''}${track.visible === false ? ' is-hidden' : ''}${track.sourceName && !track.file ? ' needs-relink' : ''}`;
@@ -558,7 +585,7 @@ export class AdvancedTimeline {
             lane.append(label, workspace);
             this.lanesElement.appendChild(lane);
         }
-        this.renderRuler();
+        this.renderRuler(viewport);
         this.updateMarkers();
         this.applySelectionState();
     }
@@ -584,7 +611,7 @@ export class AdvancedTimeline {
             if (event.target.closest('.timeline-clip')) return;
             event.preventDefault();
             const fallback = laneModel.tracks[0];
-            if (fallback) this.onContextMenu?.(fallback.id, event.clientX, event.clientY);
+            if (fallback) this.onContextMenu?.(fallback.id, event.clientX, event.clientY, workspace);
         });
     }
 
@@ -729,18 +756,21 @@ export class AdvancedTimeline {
         return 10;
     }
 
-    renderRuler() {
+    renderRuler(viewport=this.getRenderViewport()) {
         const step = this.getRulerStep();
         const viewDuration = this.getViewDuration();
         const marks = Math.ceil(viewDuration / step);
         const cellWidth = Math.max(1, step * this.pixelsPerSecond);
         this.rulerElement.style.gridTemplateColumns = `${this.labelWidth}px repeat(${marks}, ${cellWidth}px)`;
         this.rulerElement.innerHTML = '<span class="ruler-spacer"></span>';
-        for (let index = 0; index < marks; index += 1) {
+        const first=Math.max(0,Math.floor(viewport.left/cellWidth));
+        const last=Math.min(marks,Math.ceil(viewport.right/cellWidth));
+        for (let index = first; index < last; index += 1) {
             const second = Math.round(index * step);
             const mark = document.createElement('span');
             mark.textContent = `${second}s`;
             mark.dataset.time = String(second);
+            mark.style.gridColumn=String(index+2);
             this.rulerElement.appendChild(mark);
         }
         this.rulerElement.onpointerdown = (event) => {

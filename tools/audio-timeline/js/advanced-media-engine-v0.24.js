@@ -4,7 +4,7 @@
  * Video sound is linked to its video clip. It only becomes a movable audio track when explicitly extracted.
  */
 
-import { PlaybackBoundaryTracker, getTrackSourceTime } from './playback-scheduler.mjs';
+import { PlaybackBoundaryTracker, getTrackSourceTime, createClipTimeIndex } from './playback-scheduler.mjs';
 import { normalizeProjectFps, stepFrameTime, waitForVideoSeek } from './frame-seek.mjs';
 import { checkBrowserMediaSupport, waitForMediaReady, mediaFailureMessage } from './media-support.mjs';
 import { isPairedFadeActive } from './clip-pair-transitions.mjs';
@@ -73,7 +73,9 @@ export class AdvancedMediaEngine {
         this.visualStackCache = null;
         this.visualStackCacheKey = '';
         this.stickerEffectCache = new Map();
+        this.fixedRenderIndex = null;
         this.stickerEffectCacheLimit = 3;
+        this.liveRenderIndex = null;
         this.playbackBoundaries = new PlaybackBoundaryTracker();
         this.loadingTracks = new Set();
         this.projectFps = 30;
@@ -112,6 +114,8 @@ export class AdvancedMediaEngine {
     }
 
     setTracks(tracks) {
+        this.liveRenderIndex = null;
+        this.fixedRenderIndex = null;
         this.cancelPendingSeek();
         this.resumeAfterSeek = false;
         const next = Array.isArray(tracks) ? tracks : [];
@@ -143,6 +147,46 @@ export class AdvancedMediaEngine {
         else this.syncAudioSettings(this.currentTime);
         this.emitDuration();
         this.renderFrame();
+    }
+
+    // Only the detached fixed-frame exporter has an immutable timing/order
+    // snapshot. Ordinary editor tracks can change in place during a drag.
+    prepareFixedRenderTracks(tracks) {
+        this.tracks = tracks;
+        this.fixedRenderIndex = null;
+        this.visualStackCache = null;
+        this.visualStackCacheKey = '';
+        this.fixedRenderIndex = {
+            tracks,
+            active: createClipTimeIndex(tracks),
+            paint: createClipTimeIndex([...this.getVisualTracksTopToBottom()].reverse())
+        };
+    }
+
+    // Live clip objects are edited in place by drag, trim, history and media
+    // relinking. Check exactly the fields that determine time membership and
+    // paint order before reusing a live index; visual settings/media stay live.
+    getLiveRenderIndex() {
+        const tracks=this.tracks,previous=this.liveRenderIndex;
+        if(previous?.tracks===tracks && previous.entries.length===tracks.length){
+            let unchanged=true;
+            for(let i=0;i<tracks.length;i++){
+                const t=tracks[i],p=previous.entries[i];
+                if(p.track!==t||p.start!==t.start||p.duration!==t.clipDuration||
+                    p.source!==t.sourceName||p.id!==t.id||p.type!==t.type||
+                    p.order!==t.order||p.from!==t.transitionFromId){unchanged=false;break}
+            }
+            if(unchanged)return previous;
+        }
+        // Rebuild using the same layer and paired-source ordering as before.
+        this.visualStackCache=null;
+        this.visualStackCacheKey='';
+        const entries=tracks.map(t=>({track:t,start:t.start,duration:t.clipDuration,
+            source:t.sourceName,id:t.id,type:t.type,order:t.order,from:t.transitionFromId}));
+        const next={tracks,entries,active:createClipTimeIndex(tracks),
+            paint:createClipTimeIndex([...this.getVisualTracksTopToBottom()].reverse())};
+        this.liveRenderIndex=next;
+        return next;
     }
 
     getTimelineDuration() {
@@ -841,7 +885,8 @@ export class AdvancedMediaEngine {
                 // draw A beforehand or semi-transparent pixels get composited
                 // twice over the underlying layers.
                 const shaderReplacedSources=new Set();
-                for(const incoming of this.tracks){
+                const index=this.fixedRenderIndex?.tracks===this.tracks?this.fixedRenderIndex:this.getLiveRenderIndex();
+                for(const incoming of index.active.at(this.currentTime)){
                     if(!isAvailablePairEffect(incoming.transitionEffectId)
                         ||!incoming.media||incoming.visible===false
                         ||!this.isTrackActive(incoming)
@@ -852,7 +897,7 @@ export class AdvancedMediaEngine {
                         &&(outgoing.media.readyState===undefined||outgoing.media.readyState>=2))
                         shaderReplacedSources.add(outgoing.id);
                 }
-                for (const track of [...this.getVisualTracksTopToBottom()].reverse()) {
+                for (const track of index.paint.at(this.currentTime)) {
                     if(shaderReplacedSources.has(track.id))continue;
                     if (!track.media || !this.isTrackActive(track) || track.visible === false
                         || Number(track.opacity ?? 1) <= 0) continue;
@@ -863,7 +908,7 @@ export class AdvancedMediaEngine {
                             && isPairedFadeActive(track,this.tracks);
                         this.context.globalAlpha = clamp(Number(track.opacity ?? 1), 0, 1)
                             * visualFadeOpacity(track, this.currentTime, {ignoreEnter:pairedSpatial});
-                        applyVisualContext(this.context,track,this.currentTime,width,height);
+                        applyVisualContext(this.context,track,this.currentTime,width,height,this.outputWidth,this.outputHeight);
                         if (track.media.readyState === undefined || track.media.readyState >= 2) {
                             // A GLSL transition replaces outgoing A and incoming B
                             // together. For non-normal Canvas blend modes stage its

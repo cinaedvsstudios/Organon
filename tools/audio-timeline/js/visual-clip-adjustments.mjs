@@ -63,10 +63,11 @@ export function upsertVisualKeyframe(track,property,timelineTime,value,{remove=f
     track.keyframes[property]=frames;
     return frames;
 }
-export function applyVisualContext(ctx,track,time,width,height){
+export function applyVisualContext(ctx,track,time,width,height,projectWidth=width,projectHeight=height){
     const transform=key=>visualParameterAt(track,'transform.'+key,time);
     const adjust=key=>visualParameterAt(track,'adjustments.'+key,time);
-    const x=transform('x'),y=transform('y');
+    // Positions are project-output pixels, independent of preview quality.
+    const x=transform('x')*width/projectWidth,y=transform('y')*height/projectHeight;
     const scale=transform('scale'),rotation=transform('rotation');
     if(x||y||scale!==1||rotation){
         ctx.translate(width/2+x,height/2+y);

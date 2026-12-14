@@ -16,6 +16,43 @@ export function getActivePlaybackTracks(tracks, time) {
     return tracks.filter((track) => isPlayableTrackActive(track, time));
 }
 
+/** Index a fixed clip-timing snapshot, preserving the supplied paint/order
+ * sequence and existing half-open [start,end) activity semantics.
+ * Rebuild after timing/source/order changes; media readiness stays live.
+ */
+export function createClipTimeIndex(tracks) {
+    const entries=[];
+    for(const [order,track] of tracks.entries()){
+        const start=Number(track.start)||0,duration=Number(track.clipDuration)||0;
+        const end=start+duration;
+        if(track.sourceName&&duration>0&&end>start)entries.push({track,start,end,order});
+    }
+    entries.sort((a,b)=>(a.start-b.start)||a.order-b.order);
+    function build(lo,hi){
+        if(lo>=hi)return null;
+        const mid=Math.floor((lo+hi)/2),entry=entries[mid];
+        const left=build(lo,mid),right=build(mid+1,hi);
+        return {...entry,left,right,maxEnd:Math.max(entry.end,left?.maxEnd??-Infinity,right?.maxEnd??-Infinity)};
+    }
+    const root=build(0,entries.length);
+    return {
+        at(time){
+            if(!Number.isFinite(time))return [];
+            const matches=[];
+            function visit(node){
+                if(!node||node.maxEnd<=time)return;
+                visit(node.left);
+                if(node.start>time)return;
+                if(time<node.end)matches.push(node);
+                visit(node.right);
+            }
+            visit(root);
+            matches.sort((a,b)=>a.order-b.order);
+            return matches.map(entry=>entry.track);
+        }
+    };
+}
+
 export function getTrackSourceTime(track, timelineTime) {
     const start = Number(track?.start) || 0;
     const sourceOffset = Math.max(0, Number(track?.sourceOffset) || 0);
