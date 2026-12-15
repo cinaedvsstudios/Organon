@@ -1,6 +1,6 @@
 # Organon — Project Master Document
 
-Last updated: 2026-12-03 (Berlin)
+Last updated: 2026-12-15 (Berlin)
 Status: living project handover; documentation baseline, not a new software release.
 Owner: CINAEDVS Studios
 
@@ -14,6 +14,10 @@ Local website checkout: `F:\GITHUB\Organon`
 The local checkout is the preferred working location for this project when direct access is available. The website is a static GitHub Pages application; do not confuse it with Organon Local Access, the separately maintained desktop/MCP connector (section 8).
 
 
+
+## 2026-12-15 02:51 Berlin — Worker D current Hub delivery checkpoint
+
+Preserve owner 13 December Hub-only scope; MotoriClip paused, Instagram deferred, Home proof-only. Current Local Access 1.4.136 installed. D mobile synchronization correction cumulative 71/71 and Device Activity correction 66/66, independently accepted by B (exact source acceptance, not native/browser acceptance). Two-asset guarded release handoff: `F:\AI Connectors\development\integration\worker-d-device-companion\hub-accepted-ui-corrections-manifest-20261215.json`, SHA256 f3fa9ac674f52d0cfcb83705efae8e9d7fb17b168b95f39d1ade1c05cf81bfc5. A owns publication; latest verified source preflight 02:43, no deployment inferred. Desktop synchronization correction D24/24 and B12/12, exact installed136 controller payload composition/compile proof D00:15; A integration pending. A authenticated laptop/device observation and canonical creation adapters, supported Android APK build, and actual browser/phone acceptance remain outstanding. Home native discovery and scoped H03/H04 audible proof accepted; H07/H08/H09 proof sources and existing launchers accepted but native execution remains outstanding. See authoritative shared DEVELOPMENT-COORDINATION.md, REMOTE-PROJECTS-AND-CONTINUATION-PROMPTS-REQUIREMENTS-20261211.md, ORGANON-WORKER-NETWORK-REQUIREMENTS.md and Home 04/05/06. Do not repeat completed source testing or resume paused features. Next actual D work is consuming A's authorized transport/release handoff and operational acceptance; no additional permissions, source publication, device actions or production changes inferred.
 
 ## 2026-12-13 10:43 Berlin — owner reassignment: Homedroid investigation belongs to D
 Owner explicitly corrects the 10:33 Homedroid/phone-cluster research request: Worker D continues it; Worker B returns to original assigned cross-Organon verification/specialist tasks. B's completed source investigation preserved at F:\AI Connectors\development\recommendations\HOMEDROID-CLUSTER-RESEARCH-HANDOFF-20261213.md (SHA256 8fbe4c4e8bdb8ba4a4ecb152075a5e98ad8fbaf3d8adfcaf874eadbb0a86614d, 13020 bytes). D must read this handoff before doing further research; pinned Homedroid1.2.0 source tree and relevant actual implementation reviewed, GPL-3.0 licensing/third-party components, mutual TLS/device discovery/peer dashboard, module migration/service balancing, Android lifecycle, desktop companion, local AI and MCP. PhoneBorg Apache-2.0 comparison includes actual documented distributed model benchmarks, not verified on our hardware. D completes the thorough remaining investigation and feature/effort/license/acceptance recommendations, coordinating A/C on their respective components. Research request only: preserve existing Hub-only assignment, MotoriClip pause, Home proof-only and worker-network implementation priority/foreground scope unless explicitly superseded. No installs, production changes, permissions, expenditures or competing controller. B stops Homedroid investigation and resumes current eligible original work. No assumption D already read this entry.
