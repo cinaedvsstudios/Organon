@@ -23,6 +23,20 @@ article{background:var(--bg-card);border:1px solid var(--chiseled-bronze);border
 <details><summary>View bookmarklet code</summary><textarea id="code" readonly aria-label="Bookmarklet code"></textarea></details>
 <p id="status" role="status"></p>
 </article>
+<article>
+<h2>Website Scraper</h2>
+<p>Extract rendered page text, headings, links, images, HTML tables and form control descriptions. Copy or download the complete result or a specific category. Works on the current loaded page, not an entire site crawl.</p>
+<div class="actions"><a id="scraper-install" class="install" draggable="true">Organon Website Scraper</a><button type="button" id="scraper-copy">Copy code</button></div>
+<details><summary>View bookmarklet code</summary><textarea id="scraper-code" readonly aria-label="Website Scraper bookmarklet code"></textarea></details>
+<p id="scraper-status" role="status" style="color:var(--water-spray)"></p>
+</article>
+<article>
+<h2>Clipping Notepad</h2>
+<p>Highlight text on any page and repeatedly copy it into one editable floating notepad. Copy the full collection or download a TXT file when finished. Notes remain until you close the tool or navigate away.</p>
+<div class="actions"><a id="notepad-install" class="install" draggable="true">Organon Clipping Notepad</a><button type="button" id="notepad-copy">Copy code</button></div>
+<details><summary>View bookmarklet code</summary><textarea id="notepad-code" readonly aria-label="Clipping Notepad bookmarklet code"></textarea></details>
+<p id="notepad-status" role="status" style="color:var(--water-spray)"></p>
+</article>
 </main>
 <script>
 function recorder(){
@@ -59,6 +73,65 @@ install.href=source;
 install.addEventListener('click',e=>{e.preventDefault();status.textContent='Drag this link to your bookmarks bar to install.';});
 code.value=source;
 document.getElementById('copy').onclick=async()=>{try{await navigator.clipboard.writeText(source);status.textContent='Code copied.';}catch{code.parentElement.open=true;code.select();status.textContent=document.execCommand('copy')?'Code copied.':'Select and copy the code manually.';}};
+function floatingPanel(id,title){
+  if(document.getElementById(id))return null;
+  const host=document.createElement('div');host.id=id;
+  host.style.cssText='all:initial!important;position:fixed!important;right:16px!important;bottom:16px!important;width:min(440px,calc(100vw - 32px))!important;z-index:2147483647!important;display:block!important;';
+  const root=host.attachShadow({mode:'open'});
+  const style=document.createElement('style');style.textContent=':host{color-scheme:dark}*{box-sizing:border-box}section{font:14px system-ui,sans-serif;background:#181919;color:#f5f0db;border:1px solid #e0a360;border-radius:12px;padding:12px;box-shadow:0 6px 24px #0008;max-height:85vh;overflow:auto}header{font-weight:bold;color:#e0a360;margin-bottom:8px}p{margin:8px 0;line-height:1.4}nav{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}button{font:inherit;background:#292a24;color:#75b2de;border:1px solid #896b49;border-radius:999px;padding:6px 10px;cursor:pointer}textarea{display:block;width:100%;height:min(240px,36vh);resize:vertical;font:12px monospace;color:#f5f0db;background:#101111;border:1px solid #896b49;border-radius:6px;padding:8px}output{display:block;color:#75b2de;margin-top:8px;min-height:1.3em}';
+  const panel=document.createElement('section'),heading=document.createElement('header'),info=document.createElement('p'),actions=document.createElement('nav'),area=document.createElement('textarea'),status=document.createElement('output');
+  heading.textContent=title;area.setAttribute('aria-label',title+' contents');panel.append(heading,info,actions,area,status);root.append(style,panel);document.body.append(host);
+  function button(label,fn,preserve){const b=document.createElement('button');b.type='button';b.textContent=label;if(preserve)b.addEventListener('pointerdown',e=>e.preventDefault());b.addEventListener('click',fn);actions.append(b);return b;}
+  async function copy(){try{await navigator.clipboard.writeText(area.value);status.textContent='Copied to clipboard.';}catch{area.focus();area.select();status.textContent=document.execCommand('copy')?'Copied to clipboard.':'Press Ctrl+C to copy the selected text.';}}
+  function download(name,type){const url=URL.createObjectURL(new Blob([area.value],{type}));const a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);}
+  return {host,root,info,area,status,button,copy,download};
+}
+function scraper(){
+  const p=floatingPanel('organon-page-scraper','Organon Website Scraper');if(!p)return;
+  p.info.textContent='Extract content currently rendered on this page. Choose a format, then copy or download the result.';
+  let filename='organon-page.json',mime='application/json';
+  const visible=e=>e.getClientRects().length>0&&getComputedStyle(e).visibility==='visible';
+  const nodes=selector=>Array.from(document.querySelectorAll(selector)).filter(visible);
+  const clean=s=>(s||'').trim();
+  const url=s=>{try{const u=new URL(s,location.href);return ['http:','https:'].includes(u.protocol)?u.href:null;}catch{return null;}};
+  const linkRows=()=>nodes('a[href]').map(e=>({text:clean(e.innerText||e.getAttribute('aria-label')),url:url(e.href)})).filter(e=>e.url);
+  const imageRows=()=>nodes('img').map(e=>({url:url(e.currentSrc||e.src),alt:e.alt,width:e.naturalWidth,height:e.naturalHeight})).filter(e=>e.url);
+  const tableRows=()=>nodes('table').map(t=>({caption:clean(t.caption?.innerText),rows:Array.from(t.rows).filter(visible).map(row=>Array.from(row.cells).filter(visible).map(c=>clean(c.innerText)))}));
+  const controls=()=>nodes('button,select,[role="button"],[role="combobox"],[role="menuitem"],[role="option"],input:not([type="hidden"]),textarea').map(e=>{const out={tag:e.localName,id:e.id,role:e.getAttribute('role'),type:e.getAttribute('type'),name:e.getAttribute('name'),label:clean(e.getAttribute('aria-label')||Array.from(e.labels||[],l=>l.innerText).join(' ')||e.innerText||e.title||e.getAttribute('placeholder'))};if(e.localName==='select')out.options=Array.from(e.options,o=>({label:o.text,value:o.value,disabled:o.disabled}));return out;});
+  function pageText(){const old=p.host.style.getPropertyValue('display'),priority=p.host.style.getPropertyPriority('display');p.host.style.setProperty('display','none','important');try{return document.body.innerText;}finally{p.host.style.setProperty('display',old,priority);}}
+  function output(kind){
+    let result;filename='organon-'+kind+'.json';mime='application/json';
+    if(kind==='text'){result=pageText();filename='organon-page.txt';mime='text/plain';}
+    else if(kind==='links')result=linkRows();
+    else if(kind==='images')result=imageRows();
+    else if(kind==='tables')result=tableRows();
+    else if(kind==='controls')result=controls();
+    else result={title:document.title,url:location.href,capturedAt:new Date().toISOString(),text:pageText(),headings:nodes('h1,h2,h3,h4,h5,h6').map(e=>({level:e.localName,text:clean(e.innerText)})),links:linkRows(),images:imageRows(),tables:tableRows(),controls:controls()};
+    p.area.value=typeof result==='string'?result:JSON.stringify(result,null,2);p.status.textContent=kind+' extracted — '+p.area.value.length+' characters.';
+  }
+  for(const [label,kind] of [['Everything','page'],['Text','text'],['Links','links'],['Images','images'],['Tables','tables'],['Controls','controls']])p.button(label,()=>output(kind));
+  p.button('Copy output',p.copy);p.button('Download',()=>p.download(filename,mime));p.button('Close',()=>p.host.remove());output('page');
+}
+function clippingNotepad(){
+  const p=floatingPanel('organon-clipping-notepad','Organon Clipping Notepad');if(!p)return;
+  p.info.textContent='Highlight text on the website, then click Copy selection or use Ctrl+C. Each new selection is appended below. Edit the notes directly if needed.';
+  let count=0,lastSelection='';
+  function selection(){const s=window.getSelection();if(!s||s.isCollapsed||!s.rangeCount||p.host.contains(s.anchorNode))return '';return s.toString().trim();}
+  function remember(){const s=selection();if(s)lastSelection=s;}
+  function append(text){if(!text)return false;const separator=p.area.value&&!p.area.value.endsWith('\n\n')?(p.area.value.endsWith('\n')?'\n':'\n\n'):'';p.area.value+=separator+text;p.area.scrollTop=p.area.scrollHeight;count++;p.status.textContent=count+' clips collected.';return true;}
+  function onCopy(e){if(e.composedPath().includes(p.host))return;const text=selection();if(text){append(text);lastSelection='';}}
+  document.addEventListener('selectionchange',remember);document.addEventListener('copy',onCopy,true);
+  p.button('Copy selection',async()=>{const text=selection()||lastSelection;if(!append(text)){p.status.textContent='Highlight text on the website first.';return;}lastSelection='';try{await navigator.clipboard.writeText(text);}catch{}},true);
+  p.button('Copy all',p.copy);p.button('Download TXT',()=>p.download('organon-clippings.txt','text/plain'));p.button('Clear',()=>{p.area.value='';lastSelection='';count=0;p.status.textContent='Notepad cleared.';});p.button('Close',()=>{document.removeEventListener('selectionchange',remember);document.removeEventListener('copy',onCopy,true);p.host.remove();});
+}
+function bindGalleryCard(id,fn){
+ const src='javascript:'+encodeURIComponent('(function(){const floatingPanel='+floatingPanel.toString()+';('+fn.toString()+')();})();void 0;');
+ const a=document.getElementById(id+'-install'),t=document.getElementById(id+'-code'),s=document.getElementById(id+'-status');
+ a.href=src;t.value=src;
+ a.addEventListener('click',e=>{e.preventDefault();s.textContent='Drag this link to your bookmarks bar to install.';});
+ document.getElementById(id+'-copy').onclick=async()=>{try{await navigator.clipboard.writeText(src);s.textContent='Code copied.';}catch{t.parentElement.open=true;t.select();s.textContent=document.execCommand('copy')?'Code copied.':'Select and copy the code manually.';}};
+}
+bindGalleryCard('scraper',scraper);bindGalleryCard('notepad',clippingNotepad);
 </script>
 </body>
 </html>
