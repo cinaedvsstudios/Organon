@@ -1,5 +1,8 @@
 # Organon — Project Master Document
 
+## 2026-12-15 23:12 continuation — D live 138 transition readback
+During D's checkout audit the actual ordinary MCP reconnected as 1.4.138/write=true/stdio. Reopened successful installed receipt SHA07946b55251d1b9e99093008e6258cfef28fdd38504b0740495d7b775ae69ec9 and 18-file manifest SHA0873791d8551a4f07cbfd227ff897b3f062d8479be7f2fd9a520eec8a741b906; exact server16789cbe51732b86344f305da6b45357e6a54aba4b2954feb907bb09b82727fa/updater e51dd8ec681dec2d101dc1eac6ef371b2ba0c79298d80365597687a3f3e9de54 match A's frozen138 transition. Supersedes earlier waiting-for-approval version note only; do not infer protected restart activation, physical GUI or full native acceptance. D actual checkout audit completed 18/19 normalized full-text matches against deployed e364f9b52cb9593995481f6c1398006b0f3b9817; sole admin-session.js mismatch rechecked after 138 reconnect, local baseline b1f39c4816cc31378768699fc2c712ef7044ffe5a996b327328c37a386ccce65 unchanged. Existing merge HEAD unverified; no source write or remote commit. Browser remains stopped; fixed recipe inventory unchanged and no supported native Cast operation. D23:11 status composition16/16 review-only; A machine authorization/transport/creation handoff and B focused acceptance still outstanding. Next: finish existing merge via GitHub Desktop and reconcile sole asset; then actual authorized device/creation connection and physical acceptance. Home proof-only. No permissions, device operations, extra deployment or competing release.
+
 Last updated: 2026-12-15 (Berlin)
 Status: living project handover; documentation baseline, not a new software release.
 Owner: CINAEDVS Studios
@@ -14,6 +17,10 @@ Local website checkout: `F:\GITHUB\Organon`
 The local checkout is the preferred working location for this project when direct access is available. The website is a static GitHub Pages application; do not confuse it with Organon Local Access, the separately maintained desktop/MCP connector (section 8).
 
 
+
+## 2026-12-15 22:58 Berlin — Worker D verified delivery and HDD-first handoff
+
+Actual Local Access 1.4.137 installed/reconnected; desktop menu delivery confirmed by A/B, not physical GUI acceptance. Actual mobile Cloudflare version25 (100% deployment f953eed8-8ac0-4052-8dae-16630d4efa75), terminal successful build1f813e93-2e53-4762-a4d3-ad02cb44d1ed from exact Git commit e364f9b52cb9593995481f6c1398006b0f3b9817. Accepted session visibility correction D15/15 B14/14; no repeat deployment needed. Owner's 22:53 HDD-first correction: actual portal source F:\AI Connectors\remote-control-preview, not integration mirror. Existing GitHub Desktop merge of earlier c6116b4 repaired by A but merge completion unverified. Actual admin-session.js still exact older baseline; read-only patch preview produces exact accepted remote bytes with syntax pass, but do not blend later e364 into unfinished merge. Full pins, receipts and next task in REMOTE-PROJECTS-AND-CONTINUATION-PROMPTS-REQUIREMENTS-20261211.md, op978467a976ae4e629e9e95b0249dbb05. Next: complete existing merge, reconcile actual local and remote before further publication; then A-authenticated producer/creation handoffs and physical mobile/desktop acceptance. Home H07/H08/H09 launcher pins verified unchanged; no newer native receipts or supported native Cast recipe; proof-only. No Code Editor implementation, paused work, new device operation or permission. No new runtime or remote edits in this continuation.
 
 ## 2026-12-15 02:51 Berlin — Worker D current Hub delivery checkpoint
 
