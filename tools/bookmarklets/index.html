@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Organon Bookmarklets</title>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--stone-ochre:#e0a360;--chiseled-bronze:#896b49;--water-spray:#75b2de;--alabaster-paper:#f5f0db;--bg-nightsky:#181919;--bg-card:#292a24}
+*{box-sizing:border-box}body{margin:0;background:var(--bg-nightsky);color:var(--alabaster-paper);font:14px Inter,system-ui,sans-serif}
+main{width:min(100%,760px);margin:auto;padding:16px 16px 32px}h1,h2{font-family:Cinzel,Georgia,serif;color:var(--stone-ochre)}h1{font-size:1.35rem}h2{font-size:1.05rem}
+article{background:var(--bg-card);border:1px solid var(--chiseled-bronze);border-radius:16px;padding:16px;margin:12px 0}p{line-height:1.55}.actions{display:flex;flex-wrap:wrap;gap:8px}button,.install{border:1px solid var(--chiseled-bronze);border-radius:999px;background:#181919;color:var(--water-spray);font:inherit;padding:9px 16px;text-decoration:none;cursor:pointer}.install{cursor:grab}textarea{width:100%;height:130px;margin:10px 0;background:#111;color:var(--alabaster-paper);border:1px solid var(--chiseled-bronze);border-radius:8px;padding:8px;font:12px monospace}summary{cursor:pointer;color:var(--water-spray);margin-top:12px}#status{min-height:1.5em;color:var(--water-spray)}
+</style>
+</head>
+<body>
+<main>
+<h1>Bookmarklets</h1>
+<p>Show the bookmarks bar with Ctrl + Shift + B. Drag a bookmarklet link onto the bar, or copy its code and paste it into the URL field of a new bookmark. Open the target website, then click the saved bookmark.</p>
+<article>
+<h2>Website Process Recorder — starter</h2>
+<p>Record clicks on buttons, links and menu controls, plus native dropdown changes, with element HTML and available native dropdown options. Export the recorded steps as JSON. Recording stays on the current document; export before a full page navigation. Review exports before sharing, since element HTML can contain private information.</p>
+<div class="actions"><a id="install" class="install" draggable="true">Organon Process Recorder</a><button type="button" id="copy">Copy code</button></div>
+<details><summary>View bookmarklet code</summary><textarea id="code" readonly aria-label="Bookmarklet code"></textarea></details>
+<p id="status" role="status"></p>
+</article>
+</main>
+<script>
+function recorder(){
+  if(document.getElementById('organon-recorder-toolbar'))return;
+  const steps=[];
+  const toolbar=document.createElement('div');
+  toolbar.id='organon-recorder-toolbar';
+  toolbar.style.cssText='position:fixed;bottom:16px;right:16px;z-index:2147483647;background:#181919;color:#f5f0db;border:1px solid #e0a360;border-radius:12px;padding:12px;font:14px system-ui;display:flex;gap:8px;align-items:center;';
+  const label=document.createElement('span');
+  label.textContent='Recording: 0';
+  const stop=document.createElement('button');
+  stop.textContent='Stop & export';
+  const cancel=document.createElement('button');
+  cancel.textContent='Cancel';
+  toolbar.append(label,stop,cancel);document.body.append(toolbar);
+  function capture(event){
+    const target=event.target;
+    if(!(target instanceof Element)||toolbar.contains(target))return;
+    const el=target.closest('button,a,select,[role="button"],[role="combobox"],[role="option"],[role="menuitem"],[role="listbox"],[aria-haspopup],input[type="checkbox"],input[type="radio"],summary');
+    if(!el||event.type==='change'&&el.tagName!=='SELECT'&&el.type!=='checkbox'&&el.type!=='radio'||event.type==='click'&&(el.tagName==='SELECT'||el.type==='checkbox'||el.type==='radio'))return;
+    const step={action:event.type,page:location.origin+location.pathname,tag:el.tagName.toLowerCase(),id:el.id,role:el.getAttribute('role'),label:(el.getAttribute('aria-label')||el.textContent||el.title||'').trim().slice(0,300),html:el.outerHTML,time:new Date().toISOString()};
+    if(el.tagName==='SELECT'){step.selected=el.value;step.options=Array.from(el.options,o=>({label:o.text,value:o.value,disabled:o.disabled}));}
+    if(el.type==='checkbox'||el.type==='radio')step.checked=el.checked;
+    steps.push(step);label.textContent='Recording: '+steps.length;
+  }
+  function finish(){document.removeEventListener('click',capture,true);document.removeEventListener('change',capture,true);toolbar.remove();}
+  document.addEventListener('click',capture,true);document.addEventListener('change',capture,true);
+  cancel.onclick=finish;
+  stop.onclick=()=>{finish();const blob=new Blob([JSON.stringify({version:1,steps},null,2)],{type:'application/json'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='organon-process-recording.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
+}
+const source='javascript:('+recorder.toString().replace(/\n\s*/g,' ')+')();void 0;';
+const install=document.getElementById('install'),code=document.getElementById('code'),status=document.getElementById('status');
+install.href=source;
+install.addEventListener('click',e=>{e.preventDefault();status.textContent='Drag this link to your bookmarks bar to install.';});
+code.value=source;
+document.getElementById('copy').onclick=async()=>{try{await navigator.clipboard.writeText(source);status.textContent='Code copied.';}catch{code.parentElement.open=true;code.select();status.textContent=document.execCommand('copy')?'Code copied.':'Select and copy the code manually.';}};
+</script>
+</body>
+</html>
