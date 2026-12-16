@@ -25,7 +25,7 @@ article{background:var(--bg-card);border:1px solid var(--chiseled-bronze);border
 </article>
 <article>
 <h2>Website Scraper</h2>
-<p>Extract rendered page text, headings, links, images, HTML tables and form control descriptions. Copy or download the complete result or a specific category. Works on the current loaded page, not an entire site crawl.</p>
+<p>Extract rendered page text, headings, links, images, HTML tables (JSON or individual CSV) and form control descriptions. Copy or download the complete result or a specific category. Works on the current loaded page, not an entire site crawl.</p>
 <div class="actions"><a id="scraper-install" class="install" draggable="true">Organon Website Scraper</a><button type="button" id="scraper-copy">Copy code</button></div>
 <details><summary>View bookmarklet code</summary><textarea id="scraper-code" readonly aria-label="Website Scraper bookmarklet code"></textarea></details>
 <p id="scraper-status" role="status" style="color:var(--water-spray)"></p>
@@ -36,6 +36,31 @@ article{background:var(--bg-card);border:1px solid var(--chiseled-bronze);border
 <div class="actions"><a id="notepad-install" class="install" draggable="true">Organon Clipping Notepad</a><button type="button" id="notepad-copy">Copy code</button></div>
 <details><summary>View bookmarklet code</summary><textarea id="notepad-code" readonly aria-label="Clipping Notepad bookmarklet code"></textarea></details>
 <p id="notepad-status" role="status" style="color:var(--water-spray)"></p>
+</article>
+<article>
+<h2>Style Inspector</h2><p>Pick an element and extract its computed CSS, fonts, colours, dimensions, spacing, borders and selector.</p>
+<div class="actions"><a id="style-install" class="install" draggable="true">Organon Style Inspector</a><button type="button" id="style-copy">Copy code</button></div>
+<details><summary>View bookmarklet code</summary><textarea id="style-code" readonly aria-label="Style Inspector bookmarklet code"></textarea></details>
+<p id="style-status" role="status" style="color:var(--water-spray)"></p>
+</article>
+<article>
+<h2>Read Aloud</h2><p>Highlight text and launch the bookmarklet to hear it read aloud. Includes voice selection, speed, pause, resume and stop.</p>
+<div class="actions"><a id="read-install" class="install" draggable="true">Organon Read Aloud</a><button type="button" id="read-copy">Copy code</button></div>
+<details><summary>View bookmarklet code</summary><textarea id="read-code" readonly aria-label="Read Aloud bookmarklet code"></textarea></details>
+<p id="read-status" role="status" style="color:var(--water-spray)"></p>
+</article>
+<article>
+<h2>Dictation</h2><p>Choose a text field and start microphone transcription. Insert recognised speech at the cursor. Requires supported browser and microphone permission.</p>
+<div class="actions"><a id="dictate-install" class="install" draggable="true">Organon Dictation</a><button type="button" id="dictate-copy">Copy code</button></div>
+<details><summary>View bookmarklet code</summary><textarea id="dictate-code" readonly aria-label="Dictation bookmarklet code"></textarea></details>
+<p id="dictate-status" role="status" style="color:var(--water-spray)"></p>
+</article>
+<article>
+<h2>Bookmarklet Generator</h2><p>Paste JavaScript (or an existing javascript: bookmarklet), name it, then generate a draggable bookmark or copy its URL. Only use code you trust; it runs with the target page's privileges.</p>
+<label for="gen-name">Bookmark name</label><input id="gen-name" type="text" value="My Bookmarklet" style="display:block;width:100%;padding:8px;margin:6px 0;background:#111;color:#f5f0db;border:1px solid #896b49;border-radius:8px">
+<label for="gen-js">JavaScript</label><textarea id="gen-js" placeholder="Paste JavaScript here"></textarea>
+<div class="actions"><button type="button" id="gen-build">Generate</button><a id="gen-install" class="install" draggable="true" hidden>My Bookmarklet</a><button type="button" id="gen-copy" disabled>Copy code</button></div>
+<textarea id="gen-output" readonly aria-label="Generated bookmarklet URL" hidden></textarea><p id="gen-status" role="status" style="color:var(--water-spray)"></p>
 </article>
 </main>
 <script>
@@ -110,6 +135,11 @@ function scraper(){
     p.area.value=typeof result==='string'?result:JSON.stringify(result,null,2);p.status.textContent=kind+' extracted — '+p.area.value.length+' characters.';
   }
   for(const [label,kind] of [['Everything','page'],['Text','text'],['Links','links'],['Images','images'],['Tables','tables'],['Controls','controls']])p.button(label,()=>output(kind));
+  const tableSelect=document.createElement('select');tableSelect.setAttribute('aria-label','Table to export');tableSelect.style.cssText='max-width:100%;margin:6px 0';p.area.before(tableSelect);
+  function refreshTables(){const old=tableSelect.value;const tables=tableRows();tableSelect.replaceChildren(...tables.map((t,i)=>new Option('Table '+(i+1)+(t.caption?' — '+t.caption:'')+' ('+t.rows.length+' rows)',String(i))));if([...tableSelect.options].some(o=>o.value===old))tableSelect.value=old;return tables;}
+  refreshTables();
+  p.button('Refresh tables',()=>{p.status.textContent=refreshTables().length+' visible tables found.';});
+  p.button('Table CSV',()=>{const t=tableRows()[Number(tableSelect.value)];if(!t){p.status.textContent='No visible HTML table found.';return;}const csvCell=v=>'"'+String(v).replace(/"/g,'""')+'"';p.area.value=t.rows.map(row=>row.map(csvCell).join(',')).join('\r\n');filename='organon-table-'+(Number(tableSelect.value)+1)+'.csv';mime='text/csv';p.status.textContent='Table exported as CSV.';});
   p.button('Copy output',p.copy);p.button('Download',()=>p.download(filename,mime));p.button('Close',()=>p.host.remove());output('page');
 }
 function clippingNotepad(){
@@ -132,6 +162,77 @@ function bindGalleryCard(id,fn){
  document.getElementById(id+'-copy').onclick=async()=>{try{await navigator.clipboard.writeText(src);s.textContent='Code copied.';}catch{t.parentElement.open=true;t.select();s.textContent=document.execCommand('copy')?'Code copied.':'Select and copy the code manually.';}};
 }
 bindGalleryCard('scraper',scraper);bindGalleryCard('notepad',clippingNotepad);
+function styleInspector(){
+ const p=floatingPanel('organon-style-inspector','Organon Style Inspector');if(!p)return;
+ p.info.textContent='Click Pick element, then click an element on the page. Escape cancels picking. The report contains its computed appearance and HTML identifiers.';
+ let picking=false,outline=document.createElement('div');outline.style.cssText='position:fixed;pointer-events:none;z-index:2147483646;outline:2px solid #75b2de;background:#75b2de22;display:none;';document.body.append(outline);
+ const props=['display','position','box-sizing','width','height','margin-top','margin-right','margin-bottom','margin-left','padding-top','padding-right','padding-bottom','padding-left','font-family','font-size','font-weight','font-style','line-height','letter-spacing','text-align','color','background-color','background-image','border-top','border-right','border-bottom','border-left','border-radius','box-shadow','opacity','gap','flex-direction','justify-content','align-items','grid-template-columns','transform'];
+ function target(e){return e.composedPath().includes(p.host)?null:e.target instanceof Element?e.target:null;}
+ function move(e){if(!picking)return;const t=target(e);if(!t){outline.style.display='none';return;}const r=t.getBoundingClientRect();Object.assign(outline.style,{display:'block',left:r.left+'px',top:r.top+'px',width:r.width+'px',height:r.height+'px'});}
+ function off(){picking=false;outline.style.display='none';document.removeEventListener('pointermove',move,true);document.removeEventListener('click',choose,true);document.removeEventListener('keydown',key,true);}
+ function key(e){if(e.key==='Escape'){off();p.status.textContent='Picking cancelled.';}}
+ function choose(e){const t=target(e);if(!picking||!t)return;e.preventDefault();e.stopImmediatePropagation();off();const c=getComputedStyle(t),r=t.getBoundingClientRect(),css={};for(const k of props)css[k]=c.getPropertyValue(k);const chain=[];for(let n=t;n&&n.nodeType===1;n=n.parentElement){let s=n.localName;if(n.id){s+='#'+CSS.escape(n.id);chain.unshift(s);if(document.querySelectorAll('#'+CSS.escape(n.id)).length===1)break;continue;}if(n.parentElement){const siblings=Array.from(n.parentElement.children).filter(x=>x.localName===n.localName);if(siblings.length>1)s+=':nth-of-type('+(siblings.indexOf(n)+1)+')';}chain.unshift(s);}p.area.value=JSON.stringify({tag:t.localName,id:t.id,classes:Array.from(t.classList),selector:chain.join(' > '),inlineStyle:t.getAttribute('style'),dimensions:{width:r.width,height:r.height},computed:css},null,2);p.status.textContent='Element inspected.';}
+ function start(){off();picking=true;document.addEventListener('pointermove',move,true);document.addEventListener('click',choose,true);document.addEventListener('keydown',key,true);p.status.textContent='Select an element on the page.';}
+ p.button('Pick element',start);p.button('Copy report',p.copy);p.button('Download JSON',()=>p.download('organon-style.json','application/json'));p.button('Close',()=>{off();outline.remove();p.host.remove();});start();
+}
+function readAloud(){
+ const synth=window.speechSynthesis;
+ if(!synth||!window.SpeechSynthesisUtterance){alert('Speech synthesis is not available in this browser.');return;}
+ const initial=window.getSelection()?.toString().trim()||'';
+ const p=floatingPanel('organon-read-aloud','Organon Read Aloud');if(!p)return;
+ p.info.textContent='Highlight text on the page, then press Read selection. Change voice or speed if desired.';
+ const voice=document.createElement('select'),rate=document.createElement('input'),controls=document.createElement('div');
+ voice.setAttribute('aria-label','Reading voice');rate.type='range';rate.min='0.5';rate.max='2';rate.step='0.1';rate.value='1';rate.setAttribute('aria-label','Reading speed');controls.style.cssText='display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0';voice.style.maxWidth='100%';
+ const rateLabel=document.createElement('span');rateLabel.textContent='Speed 1×';rate.oninput=()=>rateLabel.textContent='Speed '+rate.value+'×';controls.append(voice,rateLabel,rate);p.area.before(controls);
+ function voices(){const current=voice.value;voice.replaceChildren(new Option('Automatic voice',''));for(const v of synth.getVoices())voice.add(new Option(v.name+' — '+v.lang,v.voiceURI));if([...voice.options].some(o=>o.value===current))voice.value=current;}
+ voices();synth.addEventListener('voiceschanged',voices);
+ let last=initial,active=null,closed=false;
+ function remember(){if(p.root.activeElement)return;const t=window.getSelection()?.toString().trim();if(t)last=t;}
+ document.addEventListener('selectionchange',remember);p.area.value=initial;
+ function speak(t){if(!t.trim()){p.status.textContent='Highlight or enter text first.';return;}synth.cancel();p.area.value=t;const u=new SpeechSynthesisUtterance(t);active=u;u.rate=Number(rate.value);const v=synth.getVoices().find(x=>x.voiceURI===voice.value);if(v)u.voice=v;else if(document.documentElement.lang)u.lang=document.documentElement.lang;u.onend=()=>{if(active===u&&!closed)p.status.textContent='Finished.';};u.onerror=e=>{if(active===u&&!closed)p.status.textContent='Speech: '+e.error;};synth.speak(u);p.status.textContent='Reading aloud…';}
+ p.button('Read selection',()=>speak(last),true);p.button('Read text',()=>speak(p.area.value));p.button('Pause / resume',()=>{if(synth.paused){synth.resume();p.status.textContent='Reading aloud…';}else if(synth.speaking){synth.pause();p.status.textContent='Paused.';}});p.button('Stop',()=>{active=null;synth.cancel();p.status.textContent='Stopped.';});p.button('Close',()=>{closed=true;active=null;synth.cancel();synth.removeEventListener('voiceschanged',voices);document.removeEventListener('selectionchange',remember);p.host.remove();});if(initial)speak(initial);
+}
+function dictate(){
+ const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition;
+ if(!Recognition){alert('Speech recognition is not available in this browser. Try Chrome.');return;}
+ const initial=document.activeElement;
+ const p=floatingPanel('organon-dictation','Organon Dictation');if(!p)return;
+ p.info.textContent='Click the text field you want to dictate into, then Start microphone. Your browser may send audio to its speech recognition service. Transcription is inserted at the cursor, never submitted.';
+ const language=document.createElement('select');language.setAttribute('aria-label','Dictation language');for(const [v,t] of [['en-AU','English (Australia)'],['en-US','English (US)'],['en-GB','English (UK)'],['de-DE','German'],['fr-FR','French'],['es-ES','Spanish'],['it-IT','Italian']])language.add(new Option(t,v));language.value='en-AU';p.area.before(language);p.area.placeholder='Transcript of this session';p.area.readOnly=true;
+ let target=null,range=null,recognition=null,closed=false;
+ function eligible(e){return e instanceof HTMLElement&&!p.host.contains(e)&&((e instanceof HTMLTextAreaElement&&!e.readOnly&&!e.disabled)||(e instanceof HTMLInputElement&&['text','search','email','url','tel'].includes(e.type)&&!e.readOnly&&!e.disabled)||e.isContentEditable);}
+ function remember(e){const el=e||document.activeElement;if(!eligible(el))return;target=el;const s=window.getSelection();range=el.isContentEditable&&s?.rangeCount&&el.contains(s.anchorNode)&&el.contains(s.focusNode)?s.getRangeAt(0).cloneRange():null;p.status.textContent='Selected: '+(el.getAttribute('aria-label')||el.getAttribute('placeholder')||el.id||el.localName);}
+ function focus(e){if(!e.composedPath().includes(p.host)&&!recognition)remember(e.target);}
+ function selection(){if(!recognition&&eligible(document.activeElement))remember(document.activeElement);}
+ document.addEventListener('focusin',focus,true);document.addEventListener('selectionchange',selection);remember(initial);
+ function insert(el,text){
+  if(!el.isConnected||!eligible(el))return false;
+  el.focus({preventScroll:true});
+  if(el.isContentEditable){const s=window.getSelection();if(range&&el.contains(range.commonAncestorContainer)){s.removeAllRanges();s.addRange(range);}else if(!s.rangeCount||!el.contains(s.anchorNode)){const r=document.createRange();r.selectNodeContents(el);r.collapse(false);s.removeAllRanges();s.addRange(r);}const ok=document.execCommand('insertText',false,text);if(!ok)return false;range=s.rangeCount?s.getRangeAt(0).cloneRange():null;return true;}
+  const value=el.value;const a=el.selectionStart??value.length,b=el.selectionEnd??a;
+  const proto=el instanceof HTMLTextAreaElement?HTMLTextAreaElement.prototype:HTMLInputElement.prototype;
+  const setter=Object.getOwnPropertyDescriptor(proto,'value')?.set;
+  if(!setter)return false;
+  setter.call(el,value.slice(0,a)+text+value.slice(b));try{el.setSelectionRange(a+text.length,a+text.length);}catch{}
+  el.dispatchEvent(new InputEvent('input',{bubbles:true,composed:true,inputType:'insertText',data:text}));return true;
+ }
+ function start(){if(recognition)return;if(!target||!target.isConnected||!eligible(target)){p.status.textContent='Click an editable text field first.';return;}const el=target;const rec=new Recognition();recognition=rec;rec.lang=language.value;rec.continuous=true;rec.interimResults=false;let first=true,hadError=false;
+ rec.onstart=()=>{if(!closed)p.status.textContent='Listening…';};
+ rec.onresult=e=>{if(closed)return;for(let i=e.resultIndex;i<e.results.length;i++){if(!e.results[i].isFinal)continue;const t=e.results[i][0].transcript.trim();if(!t)continue;const part=(first?'':' ')+t;first=false;p.area.value+=part;try{if(!insert(el,part))p.status.textContent='Could not insert; transcript retained here.';}catch{p.status.textContent='Could not insert; transcript retained here.';}}};
+ rec.onerror=e=>{hadError=true;if(!closed)p.status.textContent='Microphone / recognition: '+e.error;};
+ rec.onend=()=>{if(recognition===rec)recognition=null;if(!closed&&!hadError)p.status.textContent='Stopped. Select a field or start again.';};
+ try{rec.start();}catch(e){recognition=null;p.status.textContent='Could not start: '+e.message;}}
+ p.button('Start microphone',start,true);p.button('Stop microphone',()=>{if(recognition)recognition.stop();},true);p.button('Copy transcript',p.copy);p.button('Close',()=>{closed=true;if(recognition)recognition.abort();document.removeEventListener('focusin',focus,true);document.removeEventListener('selectionchange',selection);p.host.remove();});
+}
+function generatorInit(){
+ const $=id=>document.getElementById('gen-'+id),name=$('name'),js=$('js'),out=$('output'),install=$('install'),status=$('status'),copy=$('copy');
+ function reset(){install.hidden=true;install.removeAttribute('href');out.hidden=true;out.value='';copy.disabled=true;status.textContent='';}
+ name.addEventListener('input',reset);js.addEventListener('input',reset);
+ $('build').onclick=()=>{reset();let code=js.value.trim();if(!code){status.textContent='Paste JavaScript first.';return;}let url;if(/^javascript:/i.test(code)){url='javascript:'+code.slice(11);}else{url='javascript:'+encodeURIComponent('(function(){\n'+code+'\n})();void 0;');}out.value=url;out.hidden=false;install.textContent=name.value.trim()||'My Bookmarklet';install.href=url;install.hidden=false;copy.disabled=false;status.textContent='Ready. Drag the bookmarklet to the bookmarks bar, or copy its URL.';};
+ install.addEventListener('click',e=>{e.preventDefault();status.textContent='Drag this link to your bookmarks bar.';});
+ copy.onclick=async()=>{if(!out.value)return;try{await navigator.clipboard.writeText(out.value);status.textContent='Code copied.';}catch{out.select();status.textContent=document.execCommand('copy')?'Code copied.':'Press Ctrl+C to copy.';}};
+}
+bindGalleryCard('style',styleInspector);bindGalleryCard('read',readAloud);bindGalleryCard('dictate',dictate);generatorInit();
 </script>
 </body>
 </html>
