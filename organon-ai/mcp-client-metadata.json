@@ -2,6 +2,7 @@
   "client_id": "https://cinaedvsstudios.github.io/Organon/organon-ai/mcp-client-metadata.json",
   "client_name": "Organon Local Connect",
   "client_uri": "https://cinaedvsstudios.github.io/Organon/organon-ai/",
+  "application_type": "native",
   "redirect_uris": [
     "http://127.0.0.1:8081/oauth/mcp/callback"
   ],
