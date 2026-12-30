@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {localRanks,priceEstimate,distanceMeters} from './scooters.mjs';
+import {localRanks,priceEstimate,distanceMeters,stabilizeGPS} from './scooters.mjs';
 import {normalize,tariffFor} from './worker.mjs';
 const selected={id:'a',provider:'dott',lat:50.9,lon:6.95,tariff:{currency:'EUR',unlock:0,perMinute:.2}};
 const vehicle=(i,perMinute)=>({...selected,id:String(i),provider:'dott',lat:50.9+i*.00001,tariff:perMinute===null?null:{currency:'EUR',unlock:0,perMinute}});
@@ -31,3 +31,10 @@ const sample={id:'a',providerId:'de-DottBerlin',lat:52.52,lon:13.405,formFactor:
 const alt=normalizeTransitous({vehicles:[sample,{...sample,id:'b',isReserved:true},{...sample,id:'c',formFactor:'BICYCLE'},{...sample,id:'d',lat:50.9},{...sample,id:'e',providerId:'other'},sample]},now);
 assert.equal(alt.state,'unverified');assert.equal(alt.vehicles.length,1);assert.equal(alt.vehicles[0].sourceUpdated,null);assert.equal(alt.vehicles[0].retrievedAt,now);assert.equal(alt.vehicles[0].tariff,null);assert.equal(alt.vehicles[0].unverified,true);
 console.log('PASS: manual Transitous fallback excludes other cities, providers, bicycles, reservations and duplicates; timestamps and prices remain unverified.');
+const coords=(lat,accuracy=8)=>({latitude:lat,longitude:6.95,accuracy});
+const fix=stabilizeGPS(null,coords(50.9));
+assert.equal(stabilizeGPS(fix,coords(50.90002)),fix); // ~2 m stationary noise
+assert.equal(stabilizeGPS(fix,coords(50.901,90)),fix); // low-quality jump
+assert.notEqual(stabilizeGPS(fix,coords(50.90012)),fix); // real movement
+assert.equal(stabilizeGPS(fix,coords(NaN)),fix);
+console.log('PASS: GPS noise suppression, poor-fix rejection, meaningful movement, invalid coordinates.');

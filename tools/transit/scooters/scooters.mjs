@@ -8,6 +8,16 @@ export const PROVIDERS={
 };
 export const CITIES={berlin:{name:'Berlin',center:[52.5200,13.4050]},cologne:{name:'Cologne',center:[50.9375,6.9603]},hamburg:{name:'Hamburg',center:[53.5511,9.9937]}};
 export function distanceMeters(a,b){const rad=Math.PI/180;const dlat=(b[0]-a[0])*rad,dlon=(b[1]-a[1])*rad;const h=Math.sin(dlat/2)**2+Math.cos(a[0]*rad)*Math.cos(b[0]*rad)*Math.sin(dlon/2)**2;return 6371000*2*Math.atan2(Math.sqrt(h),Math.sqrt(Math.max(0,1-h)));}
+// Stationary GPS samples wander within their reported accuracy. Keep the last
+// accepted position until the shift is meaningful, rather than snapping to noise.
+export function stabilizeGPS(previous,coords){
+ const next=[coords?.latitude,coords?.longitude],accuracy=coords?.accuracy;
+ if(!next.every(Number.isFinite)||Math.abs(next[0])>90||Math.abs(next[1])>180||!Number.isFinite(accuracy)||accuracy<0)return previous;
+ const fix={position:next,accuracy};if(!previous)return fix;
+ if(accuracy>Math.max(50,previous.accuracy*2))return previous;
+ const movement=distanceMeters(previous.position,next),deadband=Math.max(6,Math.min(20,Math.max(accuracy,previous.accuracy)*.6));
+ return movement>=deadband||accuracy<previous.accuracy*.55?fix:previous;
+}
 export function priceEstimate(tariff,minutes){
  if(!tariff||!Number.isFinite(tariff.unlock)||!Number.isFinite(tariff.perMinute)||tariff.currency!=='EUR'||!Number.isFinite(minutes)||minutes<=0)return null;
  return Math.round((tariff.unlock+minutes*tariff.perMinute)*100);
@@ -35,7 +45,7 @@ export function mountScooters(root,{apiBase='./api/scooters',testMode=false,init
  if(!root)throw Error('Missing scooter root');
  if(!leaflet){root.textContent='Map library could not load. Check your connection and reload.';return {destroy(){}};}
  root.classList.add('scooter-root');
- let city=CITIES[initialCity]?initialCity:'cologne',radius=500,compareRadius=100,minutes=10,vehicles=[],statuses=[],selection=null,demo=false,position=null,watch=null,busy=false,seq=0,controller=null,disposed=false,settingsOpen=false,lastGood=null,lastError=null,activeProviders=new Set(Object.keys(PROVIDERS)),markerGroup,positionGroup;
+ let city=CITIES[initialCity]?initialCity:'cologne',radius=500,compareRadius=100,minutes=10,vehicles=[],statuses=[],selection=null,demo=false,position=null,gpsFix=null,gpsFollow=false,watch=null,busy=false,seq=0,controller=null,disposed=false,settingsOpen=false,lastGood=null,lastError=null,activeProviders=new Set(Object.keys(PROVIDERS)),markerGroup,positionGroup,scanRing=null,locationMarker=null,rangeLayers=[],rangeAnchor=null;
  try{const p=JSON.parse(localStorage.getItem('organon-transit-scooter-prefs-v1'));if(p){if(CITIES[p.city])city=p.city;if([250,500,1000,2000].includes(p.radius))radius=p.radius;if([50,100,200,500].includes(p.compareRadius))compareRadius=p.compareRadius;if([5,10,15,20,30].includes(p.minutes))minutes=p.minutes;}}catch{}
  const save=()=>{try{localStorage.setItem('organon-transit-scooter-prefs-v1',JSON.stringify({city,radius,compareRadius,minutes}));}catch{}};
  const header=el('header','sc-header'),brand=el('div','sc-brand'),title=el('h1','','🛴 Organon Scooters');
@@ -57,6 +67,22 @@ export function mountScooters(root,{apiBase='./api/scooters',testMode=false,init
  // The distance rings sit below vehicle markers; the GPS reticle stays above them.
  map.createPane('scDistanceRings').style.zIndex='350';
  const locationPane=map.createPane('scLocation');locationPane.style.zIndex='640';locationPane.style.pointerEvents='none';
+ function renderGPS(){
+  if(!position)return; // No reticle at a guessed map centre before GPS is granted.
+  if(!locationMarker){
+   for(const meters of [250,100]){
+    const circle=leaflet.circle(position,{pane:'scDistanceRings',radius:meters,color:'#007da7',weight:meters===100?1.8:1.4,opacity:.65,fillColor:'#007da7',fillOpacity:meters===100?.055:.025,interactive:false}).addTo(positionGroup);
+    const label=leaflet.marker(position,{pane:'scLocation',interactive:false,keyboard:false,icon:leaflet.divIcon({className:'sc-distance-label',html:meters+' m',iconSize:[44,18],iconAnchor:[22,9]})});
+    rangeLayers.push({meters,circle,label});
+   }
+   locationMarker=leaflet.marker(position,{pane:'scLocation',interactive:false,keyboard:false,icon:leaflet.divIcon({className:'sc-location-icon sc-location-gps',html:'<span class="sc-crosshair"><i></i></span>',iconSize:[36,36],iconAnchor:[18,18]})}).addTo(positionGroup);
+  }
+  // Update existing Leaflet layers; refreshes must not remove/recreate the GPS marker.
+  if(rangeAnchor!==position){locationMarker.setLatLng(position);for(const {meters,circle,label} of rangeLayers){circle.setLatLng(position);label.setLatLng([position[0]+meters/6371000*180/Math.PI,position[1]]);}rangeAnchor=position;}
+  for(const {label} of rangeLayers){if(map.getZoom()>=15&&!positionGroup.hasLayer(label))positionGroup.addLayer(label);else if(map.getZoom()<15&&positionGroup.hasLayer(label))positionGroup.removeLayer(label);}
+ }
+ function centerGPS(zoom=map.getZoom()){if(position){gpsFollow=true;const c=map.getCenter();if(zoom!==map.getZoom()||distanceMeters([c.lat,c.lng],position)>.4)map.setView(position,zoom,{animate:false});renderGPS();}}
+ function resizeMap(){map.invalidateSize({pan:false});if(gpsFollow&&position)centerGPS();}
  function eligibleProviders(){return demo?['dott','voi','bolt','lime','ridemovi']:city==='cologne'?['dott','voi','bolt','lime','ridemovi','ryde']:['dott','voi','bolt','lime'];}
  function inArea(v){const c=map.getCenter();return distanceMeters([c.lat,c.lng],[v.lat,v.lon])<=radius;}
  function available(){return vehicles.filter(v=>demo||(v.unverified?Number.isFinite(v.retrievedAt)&&Date.now()-v.retrievedAt<=120000:Number.isFinite(v.sourceUpdated)&&Date.now()-v.sourceUpdated<=900000));}
@@ -78,24 +104,17 @@ export function mountScooters(root,{apiBase='./api/scooters',testMode=false,init
    const pin=leaflet.divIcon({className:'sc-marker',html:'<span class="sc-pin'+(selected?' selected':'')+(v.unverified?' sc-pin-unverified':'')+'" style="--provider:'+colour+'"><span class="sc-pin-glyph">🛴</span></span>',iconSize:[36,36],iconAnchor:[18,18]});
    leaflet.marker([v.lat,v.lon],{icon:pin,title:PROVIDERS[v.provider]?.name||v.provider,alt:'Select '+(PROVIDERS[v.provider]?.name||v.provider)+' scooter',riseOnHover:true}).on('click',()=>choose(v)).addTo(markerGroup);
   }
-  positionGroup.clearLayers();const c=map.getCenter(),hasGPS=!!position,anchor=position||[c.lat,c.lng];
-  const ringColour=hasGPS?'#007da7':'#637581';
-  for(const meters of [250,100]){
-   leaflet.circle(anchor,{pane:'scDistanceRings',radius:meters,color:ringColour,weight:meters===100?1.8:1.4,opacity:.65,fillColor:ringColour,fillOpacity:meters===100?.055:.025,interactive:false}).addTo(positionGroup);
-   // A small label lies on the northern edge of each geodesic distance ring.
-   const labelPoint=[anchor[0]+meters/6371000*180/Math.PI,anchor[1]];
-   if(map.getZoom()>=15)leaflet.marker(labelPoint,{pane:'scLocation',interactive:false,keyboard:false,icon:leaflet.divIcon({className:'sc-distance-label',html:meters+' m',iconSize:[44,18],iconAnchor:[22,9]})}).addTo(positionGroup);
-  }
-  leaflet.marker(anchor,{pane:'scLocation',interactive:false,keyboard:false,icon:leaflet.divIcon({className:'sc-location-icon '+(hasGPS?'sc-location-gps':'sc-location-centre'),html:'<span class="sc-crosshair"><i></i></span>',iconSize:[36,36],iconAnchor:[18,18]})}).addTo(positionGroup);
-  if(radius!==100&&radius!==250)leaflet.circle([c.lat,c.lng],{pane:'scDistanceRings',radius,color:'#ac895d',weight:1,dashArray:'5 8',opacity:.28,fill:false,interactive:false}).addTo(positionGroup);
-  note.textContent=(hasGPS?(map.getBounds().contains(anchor)?'GPS location':'GPS off screen'):'Map centre · tap GPS')+' · '+dist(radius)+' search · '+data.length+' shown'+(data.some(v=>v.unverified)?' · dashed pins: age unknown':'');
+  renderGPS();const c=map.getCenter();
+  if(radius!==250||!position||!gpsFollow){if(!scanRing)scanRing=leaflet.circle([c.lat,c.lng],{pane:'scDistanceRings',radius,color:'#ac895d',weight:1,dashArray:'5 8',opacity:.28,fill:false,interactive:false}).addTo(map);else{scanRing.setLatLng(c);scanRing.setRadius(radius);}}
+  else if(scanRing){scanRing.remove();scanRing=null;}
+  note.textContent=(position?(map.getBounds().contains(position)?'GPS location':'GPS off screen'):'Tap GPS for your location')+' · '+dist(radius)+' search · '+data.length+' shown'+(data.some(v=>v.unverified)?' · dashed pins: age unknown':'');
   mapMsg.hidden=data.length>0;
   if(!data.length)mapMsg.textContent=busy?'Loading scooters…':demo?'Move to the city centre to see demo scooters':valid.length?'No matching scooters in this area. Drag the map or increase radius.':city==='hamburg'?'No verified Hamburg feeds yet.':'No fresh scooter data. Try refresh.';
   renderFilters();
  }
  function choose(v){selection=v;renderMap();renderSheet();}
  function renderSheet(){
-  if(!selection){sheet.hidden=true;sheet.replaceChildren();map.invalidateSize({pan:false});return;}
+  if(!selection){sheet.hidden=true;sheet.replaceChildren();resizeMap();return;}
   const v=selection,p=PROVIDERS[v.provider];const rows=localRanks(available(),v,compareRadius,minutes),mine=rows.find(x=>x.vehicle.id===v.id&&x.vehicle.provider===v.provider),cents=mine?.cents??null;
   sheet.hidden=false;sheet.replaceChildren();
   const head=el('div','sc-sheet-top'),name=el('div','sc-name'),dot=el('span','sc-dot');dot.style.setProperty('--provider',p.color);name.append(dot,el('h2','',p.name+' scooter'));const close=btn('×','Close scooter details','sc-close');close.onclick=()=>{selection=null;renderMap();renderSheet();};head.append(name,close);sheet.append(head);
@@ -112,10 +131,10 @@ export function mountScooters(root,{apiBase='./api/scooters',testMode=false,init
   for(const r of [...unique.values()].sort((a,b)=>(a.cents??Infinity)-(b.cents??Infinity)||a.distance-b.distance)){
    const pp=PROVIDERS[r.vehicle.provider],b=btn('','Select '+pp.name+' scooter','sc-comp-row'),color=el('span','sc-dot');color.style.setProperty('--provider',pp.color);
    const meta=el('span','sc-comp-meta');meta.append(el('strong','',pp.name+(r.vehicle.id===v.id?' · selected':'')),el('span','sc-caption',dist(r.distance)+' away · '+fmt(r.cents)));
-   b.append(color,meta,el('span','sc-coins',coin(r.coins)));b.onclick=()=>{choose(r.vehicle);map.panTo([r.vehicle.lat,r.vehicle.lon]);};comp.append(b);
+   b.append(color,meta,el('span','sc-coins',coin(r.coins)));b.onclick=()=>{gpsFollow=false;choose(r.vehicle);map.panTo([r.vehicle.lat,r.vehicle.lon]);};comp.append(b);
   }
   comp.append(el('div','sc-caption',rows.length+' reported scooters in comparison area · same prices share ratings. Unknown prices are excluded from ranking.'));sheet.append(comp);
-  map.invalidateSize({pan:false});
+  resizeMap();
  }
  function renderStatus(){
   if(demo){status.textContent='DEMO — fictional scooter locations and prices. No rentals.';status.dataset.error='true';return;}
@@ -136,16 +155,16 @@ export function mountScooters(root,{apiBase='./api/scooters',testMode=false,init
   }catch(e){if(current!==seq||disposed)return;if(e.name!=='AbortError'){vehicles=available();lastError=vehicles.length?'Refresh unavailable · showing retained scooter reports':'Unable to refresh scooter feeds. Tap ↻ to retry.';}}
   finally{if(current===seq&&!disposed){busy=false;if(selection)selection=available().find(v=>v.id===selection.id&&v.provider===selection.provider)||null;renderStatus();renderMap();renderSheet();}}
  }
- function changeCity(next){if(!CITIES[next])return;city=next;citySelect.value=city;vehicles=[];statuses=[];selection=null;lastError=null;map.setView(CITIES[city].center,16);save();renderSheet();load();}
+ function changeCity(next){if(!CITIES[next])return;gpsFollow=false;city=next;citySelect.value=city;vehicles=[];statuses=[];selection=null;lastError=null;map.setView(CITIES[city].center,16);save();renderSheet();load();}
  function locate(){if(!navigator.geolocation){status.textContent='GPS is unavailable in this browser.';return;}gps.disabled=true;if(watch!==null)navigator.geolocation.clearWatch(watch);
-  let first=true;watch=navigator.geolocation.watchPosition(pos=>{position=[pos.coords.latitude,pos.coords.longitude];gps.disabled=false;gps.setAttribute('aria-pressed','true');if(first){first=false;const nearest=Object.entries(CITIES).sort((a,b)=>distanceMeters(position,a[1].center)-distanceMeters(position,b[1].center))[0];if(distanceMeters(position,nearest[1].center)<40000){if(city!==nearest[0])changeCity(nearest[0]);map.setView(position,17);}else{status.textContent='GPS is outside the three supported cities.';}}renderMap();if(selection)renderSheet();},()=>{gps.disabled=false;status.textContent='GPS unavailable. Use the city menu or drag the map.';},{enableHighAccuracy:true,maximumAge:20000,timeout:12000});
+  let first=true;watch=navigator.geolocation.watchPosition(pos=>{const accepted=stabilizeGPS(gpsFix,pos.coords);if(!accepted)return;const changed=accepted!==gpsFix;gpsFix=accepted;position=accepted.position;gps.disabled=false;gps.setAttribute('aria-pressed','true');if(first){first=false;const nearest=Object.entries(CITIES).sort((a,b)=>distanceMeters(position,a[1].center)-distanceMeters(position,b[1].center))[0];if(distanceMeters(position,nearest[1].center)<40000&&city!==nearest[0])changeCity(nearest[0]);centerGPS(17);}else if(changed&&gpsFollow)centerGPS();if(changed||!locationMarker){renderGPS();renderMap();if(selection)renderSheet();}},()=>{gps.disabled=false;status.textContent='GPS unavailable. Use the city menu or drag the map.';},{enableHighAccuracy:true,maximumAge:5000,timeout:12000});
  }
- citySelect.onchange=()=>changeCity(citySelect.value);gps.onclick=locate;recenter.onclick=()=>position?map.setView(position,17):locate();refresh.onclick=()=>load(true);settings.onclick=()=>{settingsOpen=!settingsOpen;panel.hidden=!settingsOpen;settings.setAttribute('aria-pressed',String(settingsOpen));requestAnimationFrame(()=>map.invalidateSize({pan:false}));};
+ citySelect.onchange=()=>changeCity(citySelect.value);gps.onclick=()=>position?centerGPS(17):locate();recenter.onclick=()=>position?centerGPS(17):locate();refresh.onclick=()=>load(true);settings.onclick=()=>{settingsOpen=!settingsOpen;panel.hidden=!settingsOpen;settings.setAttribute('aria-pressed',String(settingsOpen));requestAnimationFrame(resizeMap);};
  radiusSelect.onchange=()=>{radius=Number(radiusSelect.value);save();renderMap();};compareSelect.onchange=()=>{compareRadius=Number(compareSelect.value);save();renderSheet();};minuteSelect.onchange=()=>{minutes=Number(minuteSelect.value);save();renderSheet();};
  if(demoBtn)demoBtn.onclick=()=>{demo=!demo;demoBtn.textContent=demo?'🟢 Return to live':'🧪 Try demo';demoBtn.setAttribute('aria-pressed',String(demo));selection=null;vehicles=[];statuses=[];lastError=null;if(demo)map.setView(CITIES[city].center,17);load();};
- let renderTimer;map.on('moveend',()=>{clearTimeout(renderTimer);renderTimer=setTimeout(renderMap,75);});
+ let renderTimer;map.on('dragstart',()=>{gpsFollow=false;});map.on('moveend',()=>{clearTimeout(renderTimer);renderTimer=setTimeout(renderMap,75);});
  const refreshTimer=setInterval(()=>{if(!document.hidden&&!busy&&!demo)load();},60000);
- const observer=typeof ResizeObserver==='function'?new ResizeObserver(()=>map.invalidateSize({pan:false})):null;observer?.observe(mapNode);
+ const observer=typeof ResizeObserver==='function'?new ResizeObserver(resizeMap):null;observer?.observe(mapNode);
  load();
  return {destroy(){disposed=true;controller?.abort();clearInterval(refreshTimer);clearTimeout(renderTimer);observer?.disconnect();if(watch!==null)navigator.geolocation.clearWatch(watch);map.remove();root.replaceChildren();}};
 }
