@@ -1,10 +1,10 @@
 export const PROVIDERS={
- dott:{name:'Dott',color:'#6557ed',website:'https://ridedott.com/',android:'https://play.google.com/store/apps/details?id=com.ridedott.rider'},
- voi:{name:'Voi',color:'#e53a65',website:'https://www.voi.com/',android:'https://play.google.com/store/apps/details?id=io.voiapp.voi'},
- bolt:{name:'Bolt',color:'#12a875',website:'https://bolt.eu/',android:'https://play.google.com/store/apps/details?id=ee.mtakso.client'},
- lime:{name:'Lime',color:'#81c925',website:'https://www.li.me/',android:'https://play.google.com/store/apps/details?id=com.limebike'},
- ridemovi:{name:'RideMovi',color:'#f0802c',website:'https://www.ridemovi.com/',android:'https://play.google.com/store/apps/details?id=com.ridemovi.app'},
- ryde:{name:'Ryde',color:'#159bdc',website:'https://www.ryde-technology.com/'}
+ dott:{name:'Dott',color:'#00a7e1',website:'https://ridedott.com/',android:'https://play.google.com/store/apps/details?id=com.ridedott.rider'},
+ voi:{name:'Voi',color:'#f56e65',website:'https://www.voi.com/',android:'https://play.google.com/store/apps/details?id=io.voiapp.voi'},
+ bolt:{name:'Bolt',color:'#34d186',website:'https://bolt.eu/',android:'https://play.google.com/store/apps/details?id=ee.mtakso.client'},
+ lime:{name:'Lime',color:'#00dd00',website:'https://www.li.me/',android:'https://play.google.com/store/apps/details?id=com.limebike'},
+ ridemovi:{name:'RideMovi',color:'#ff6b00',website:'https://www.ridemovi.com/',android:'https://play.google.com/store/apps/details?id=com.ridemovi.app'},
+ ryde:{name:'Ryde',color:'#4dcb1f',website:'https://www.ryde-technology.com/'}
 };
 export const CITIES={berlin:{name:'Berlin',center:[52.5200,13.4050]},cologne:{name:'Cologne',center:[50.9375,6.9603]},hamburg:{name:'Hamburg',center:[53.5511,9.9937]}};
 export function distanceMeters(a,b){const rad=Math.PI/180;const dlat=(b[0]-a[0])*rad,dlon=(b[1]-a[1])*rad;const h=Math.sin(dlat/2)**2+Math.cos(a[0]*rad)*Math.cos(b[0]*rad)*Math.sin(dlon/2)**2;return 6371000*2*Math.atan2(Math.sqrt(h),Math.sqrt(Math.max(0,1-h)));}
