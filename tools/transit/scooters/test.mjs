@@ -16,3 +16,13 @@ const r=normalize({provider:'dott',status,types,plans,now});assert.equal(r.vehic
 assert.equal(normalize({provider:'dott',status:{...status,last_updated:(now-86400000)/1000},types,plans,now}).state,'stale');
 assert.equal(tariffFor({...plans.data.plans[0],surge_pricing:true}),null);
 console.log('PASS: coin ranking 1–5, duplicate prices, unknown tariff, geographical radius, cent rounding, scooter/availability filtering, stale feeds and surge exclusion.');
+const {firstFreshSource}=await import('./worker.mjs');
+const live={provider:'dott',state:'live',updated:now,vehicles:[selected]};
+let calls=[];
+const candidate=(name,value)=>({name,load:async()=>{calls.push(name);if(value instanceof Error)throw value;return value;}});
+let failover=await firstFreshSource('dott',[candidate('official',new Error('HTTP 503')),candidate('regional',{...live,state:'stale',updated:now-86400000}),candidate('approved aggregate',live)],()=>now);
+assert.equal(failover.source,'approved aggregate');assert.deepEqual(calls,['official','regional','approved aggregate']);assert.equal(failover.vehicles.length,1);
+calls=[];failover=await firstFreshSource('dott',[candidate('official',{...live,vehicles:[]}),candidate('regional',live)],()=>now);assert.equal(failover.source,'official');assert.equal(failover.vehicles.length,0);assert.deepEqual(calls,['official']);
+assert.equal((await firstFreshSource('dott',[candidate('stale',{...live,updated:now-86400000})],()=>now)).state,'stale');
+assert.equal((await firstFreshSource('dott',[],()=>now)).state,'pending');
+console.log('PASS: ordered provider fallback, fresh empty data, stale rejection, unconfigured provider status.');

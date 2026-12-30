@@ -64,7 +64,7 @@ export function mountScooters(root,{apiBase='./api/scooters',testMode=false,init
    const p=PROVIDERS[id],count=valid.filter(v=>v.provider===id&&inArea(v)).length,s=statuses.find(x=>x.provider===id),b=btn('',p.name+' filter');
    b.setAttribute('aria-pressed',String(activeProviders.has(id)));b.classList.toggle('sc-chip-pending',!demo&&s?.state!=='live');
    const dot=el('span','sc-dot');dot.style.setProperty('--provider',p.color);
-   b.append(dot,el('span','',p.name+(s?.state==='pending'&&!demo?' · pending':s?.state==='stale'&&!demo?' · stale':s?.state==='error'&&!demo?' · error':' '+count)));
+   b.append(dot,el('span','',p.name+(s?.state==='pending'&&!demo?' · pending':s?.state==='stale'&&!demo?' · stale':s?.state==='error'&&!demo?' · error':!demo&&s?.cached?' '+count+' · cached':' '+count)));
    b.onclick=()=>{activeProviders.has(id)?activeProviders.delete(id):activeProviders.add(id);renderMap();};filters.append(b);
   }
  }
@@ -93,7 +93,7 @@ export function mountScooters(root,{apiBase='./api/scooters',testMode=false,init
   if(Number.isFinite(v.battery))details.append(el('span','','🔋 '+Math.round(v.battery)+'%'));if(Number.isFinite(v.range))details.append(el('span','','Range '+dist(v.range)));if(position)details.append(el('span','','📍 '+dist(distanceMeters(position,[v.lat,v.lon]))+' straight-line'));sheet.append(details);
   if(!demo){
    const actions=el('div','sc-actions');const mobile=safeHttps(v.rentalAndroid)||safeHttps(p.android)||p.website;actions.append(link('Open app ↗',mobile),link('Website ↗',p.website));if(p.android)actions.append(link('Install ↗',p.android));sheet.append(actions);
-   if(v.sourceUpdated)sheet.append(el('div','sc-caption','Feed updated '+time(v.sourceUpdated)+' · Actual price confirmed in provider app.'));
+   if(v.sourceUpdated)sheet.append(el('div','sc-caption',(v.source||'Feed')+' · updated '+time(v.sourceUpdated)+(v.cached?' · last verified':'')+' · Actual price confirmed in provider app.'));
   }
   const comp=el('div','sc-comparison');comp.append(el('h3','','Compare within '+compareRadius+' m · '+minutes+' min'));
   const unique=new Map();for(const r of rows){const k=r.vehicle.provider+'|'+r.cents;if(!unique.has(k)||unique.get(k).distance>r.distance)unique.set(k,r);}
@@ -118,7 +118,7 @@ export function mountScooters(root,{apiBase='./api/scooters',testMode=false,init
    const u=new URL(apiBase,document.baseURI);u.searchParams.set('city',city);const res=await fetch(u,{signal:controller.signal,cache:'no-store'});if(!res.ok)throw Error('HTTP '+res.status);
    const payload=await res.json();if(current!==seq||disposed)return;if(!Array.isArray(payload.vehicles)||!Array.isArray(payload.providers))throw Error('Unexpected scooter response');
    vehicles=payload.vehicles.filter(v=>PROVIDERS[v.provider]&&v.kind==='scooter'&&Number.isFinite(v.lat)&&Number.isFinite(v.lon));statuses=payload.providers;lastGood=Date.now();lastError=null;
-  }catch(e){if(current!==seq||disposed)return;if(e.name!=='AbortError'){vehicles=[];statuses=[];lastError='Unable to refresh scooter feeds. Tap ↻ to retry.';}}
+  }catch(e){if(current!==seq||disposed)return;if(e.name!=='AbortError'){vehicles=available();lastError=vehicles.length?'Refresh unavailable · showing last verified scooters':'Unable to refresh scooter feeds. Tap ↻ to retry.';}}
   finally{if(current===seq&&!disposed){busy=false;if(selection)selection=available().find(v=>v.id===selection.id&&v.provider===selection.provider)||null;renderStatus();renderMap();renderSheet();}}
  }
  function changeCity(next){if(!CITIES[next])return;city=next;citySelect.value=city;vehicles=[];statuses=[];selection=null;lastError=null;map.setView(CITIES[city].center,16);save();renderSheet();load();}
