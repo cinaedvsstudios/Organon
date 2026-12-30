@@ -1,10 +1,10 @@
 export const PROVIDERS={
- dott:{name:'Dott',color:'#536cde',website:'https://ridedott.com/',android:'https://play.google.com/store/apps/details?id=com.ridedott.rider'},
- voi:{name:'Voi',color:'#fa796f',website:'https://www.voi.com/',android:'https://play.google.com/store/apps/details?id=io.voiapp.voi'},
- bolt:{name:'Bolt',color:'#34d186',website:'https://bolt.eu/',android:'https://play.google.com/store/apps/details?id=ee.mtakso.client'},
- lime:{name:'Lime',color:'#aade27',website:'https://www.li.me/',android:'https://play.google.com/store/apps/details?id=com.limebike'},
- ridemovi:{name:'RideMovi',color:'#00b7bf',website:'https://www.ridemovi.com/',android:'https://play.google.com/store/apps/details?id=com.ridemovi.app'},
- ryde:{name:'Ryde',color:'#e4ae31',website:'https://www.ryde-technology.com/'}
+ dott:{name:'Dott',color:'#6557ed',website:'https://ridedott.com/',android:'https://play.google.com/store/apps/details?id=com.ridedott.rider'},
+ voi:{name:'Voi',color:'#e53a65',website:'https://www.voi.com/',android:'https://play.google.com/store/apps/details?id=io.voiapp.voi'},
+ bolt:{name:'Bolt',color:'#12a875',website:'https://bolt.eu/',android:'https://play.google.com/store/apps/details?id=ee.mtakso.client'},
+ lime:{name:'Lime',color:'#81c925',website:'https://www.li.me/',android:'https://play.google.com/store/apps/details?id=com.limebike'},
+ ridemovi:{name:'RideMovi',color:'#f0802c',website:'https://www.ridemovi.com/',android:'https://play.google.com/store/apps/details?id=com.ridemovi.app'},
+ ryde:{name:'Ryde',color:'#159bdc',website:'https://www.ryde-technology.com/'}
 };
 export const CITIES={berlin:{name:'Berlin',center:[52.5200,13.4050]},cologne:{name:'Cologne',center:[50.9375,6.9603]},hamburg:{name:'Hamburg',center:[53.5511,9.9937]}};
 export function distanceMeters(a,b){const rad=Math.PI/180;const dlat=(b[0]-a[0])*rad,dlon=(b[1]-a[1])*rad;const h=Math.sin(dlat/2)**2+Math.cos(a[0]*rad)*Math.cos(b[0]*rad)*Math.sin(dlon/2)**2;return 6371000*2*Math.atan2(Math.sqrt(h),Math.sqrt(Math.max(0,1-h)));}
@@ -46,7 +46,7 @@ export function mountScooters(root,{apiBase='./api/scooters',testMode=false,init
  const radiusSelect=makeSetting('Map radius',[[250,'250 m'],[500,'500 m'],[1000,'1 km'],[2000,'2 km']],radius),compareSelect=makeSetting('Price radius',[[50,'50 m'],[100,'100 m'],[200,'200 m'],[500,'500 m']],compareRadius),minuteSelect=makeSetting('Ride estimate',[[5,'5 min'],[10,'10 min'],[15,'15 min'],[20,'20 min'],[30,'30 min']],minutes);
  let demoBtn;if(testMode){demoBtn=btn('🧪 Try demo','Toggle fictional demo data','sc-demo');panel.append(demoBtn);}header.append(panel);
  const filters=el('div','sc-filters'),status=el('div','sc-status');status.setAttribute('role','status');header.append(filters,status);
- const mapWrap=el('div','sc-map-wrap'),mapNode=el('div','sc-map'),mapMsg=el('div','sc-map-message'),note=el('div','sc-map-note'),recenter=btn('📍','Recenter to my location','sc-recenter');mapWrap.append(mapNode,mapMsg,note,recenter);
+ const mapWrap=el('div','sc-map-wrap'),mapNode=el('div','sc-map'),mapMsg=el('div','sc-map-message'),note=el('div','sc-map-note'),recenter=btn('⌖','Recenter to my location','sc-recenter');mapWrap.append(mapNode,mapMsg,note,recenter);
  const sheet=el('section','sc-sheet'),footer=el('footer','sc-footer');sheet.hidden=true;
  const credits=el('span','','Dott • NRW.Mobidrom (Voi, Bolt) · CC BY / BY-SA'),info=el('a','','Data sources');info.href='https://www.mobilitaetsdaten.nrw/api/ckan/en/dataset/e-scooter-sharing-nrw';info.target='_blank';info.rel='noopener';const altCredits=el('a','','Transitous sources');altCredits.href='https://transitous.org/sources/';altCredits.target='_blank';altCredits.rel='noopener';footer.append(credits,info,altCredits);
  root.replaceChildren(header,mapWrap,sheet,footer);
@@ -54,6 +54,9 @@ export function mountScooters(root,{apiBase='./api/scooters',testMode=false,init
  leaflet.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(map);
  leaflet.control.zoom({position:'topright'}).addTo(map);
  markerGroup=leaflet.layerGroup().addTo(map);positionGroup=leaflet.layerGroup().addTo(map);
+ // The distance rings sit below vehicle markers; the GPS reticle stays above them.
+ map.createPane('scDistanceRings').style.zIndex='350';
+ const locationPane=map.createPane('scLocation');locationPane.style.zIndex='640';locationPane.style.pointerEvents='none';
  function eligibleProviders(){return demo?['dott','voi','bolt','lime','ridemovi']:city==='cologne'?['dott','voi','bolt','lime','ridemovi','ryde']:['dott','voi','bolt','lime'];}
  function inArea(v){const c=map.getCenter();return distanceMeters([c.lat,c.lng],[v.lat,v.lon])<=radius;}
  function available(){return vehicles.filter(v=>demo||(v.unverified?Number.isFinite(v.retrievedAt)&&Date.now()-v.retrievedAt<=120000:Number.isFinite(v.sourceUpdated)&&Date.now()-v.sourceUpdated<=900000));}
@@ -62,7 +65,7 @@ export function mountScooters(root,{apiBase='./api/scooters',testMode=false,init
   const valid=available();
   for(const id of eligibleProviders()){
    const p=PROVIDERS[id],count=valid.filter(v=>v.provider===id&&inArea(v)).length,s=statuses.find(x=>x.provider===id),b=btn('',p.name+' filter');
-   b.setAttribute('aria-pressed',String(activeProviders.has(id)));b.classList.toggle('sc-chip-pending',!demo&&s?.state!=='live');
+   b.setAttribute('aria-pressed',String(activeProviders.has(id)));b.classList.toggle('sc-chip-pending',!demo&&s?.state!=='live');b.style.setProperty('--provider',p.color);
    const dot=el('span','sc-dot');dot.style.setProperty('--provider',p.color);
    b.append(dot,el('span','',p.name+(s?.state==='pending'&&!demo?' · pending':s?.state==='stale'&&!demo?' · stale':s?.state==='error'&&!demo?' · error':!demo&&s?.state==='unverified'?' '+count+' · age unknown':!demo&&s?.cached?' '+count+' · cached':' '+count)));
    b.onclick=()=>{activeProviders.has(id)?activeProviders.delete(id):activeProviders.add(id);renderMap();};filters.append(b);
@@ -72,12 +75,20 @@ export function mountScooters(root,{apiBase='./api/scooters',testMode=false,init
   const valid=available(),data=valid.filter(v=>activeProviders.has(v.provider)&&inArea(v));markerGroup.clearLayers();
   for(const v of data){
    const colour=PROVIDERS[v.provider]?.color||'#aaa',selected=selection?.id===v.id&&selection?.provider===v.provider;
-   const pin=leaflet.divIcon({className:'sc-marker',html:'<span class="sc-pin'+(selected?' selected':'')+(v.unverified?' sc-pin-unverified':'')+'" style="--provider:'+colour+'">🛴</span>',iconSize:[34,34],iconAnchor:[17,17]});
+   const pin=leaflet.divIcon({className:'sc-marker',html:'<span class="sc-pin'+(selected?' selected':'')+(v.unverified?' sc-pin-unverified':'')+'" style="--provider:'+colour+'"><span class="sc-pin-glyph">🛴</span></span>',iconSize:[36,36],iconAnchor:[18,18]});
    leaflet.marker([v.lat,v.lon],{icon:pin,title:PROVIDERS[v.provider]?.name||v.provider,alt:'Select '+(PROVIDERS[v.provider]?.name||v.provider)+' scooter',riseOnHover:true}).on('click',()=>choose(v)).addTo(markerGroup);
   }
-  positionGroup.clearLayers();if(position){leaflet.circleMarker(position,{radius:8,color:'white',weight:2,fillColor:'#4899ff',fillOpacity:1}).addTo(positionGroup);}
-  const c=map.getCenter();leaflet.circle([c.lat,c.lng],{radius,color:'#e0a360',weight:1,dashArray:'6 6',fillOpacity:.02,interactive:false}).addTo(positionGroup);
-  note.textContent=dist(radius)+' radius · '+data.length+' shown'+(data.some(v=>v.unverified)?' · dashed pins: age unknown':'');
+  positionGroup.clearLayers();const c=map.getCenter(),hasGPS=!!position,anchor=position||[c.lat,c.lng];
+  const ringColour=hasGPS?'#007da7':'#637581';
+  for(const meters of [250,100]){
+   leaflet.circle(anchor,{pane:'scDistanceRings',radius:meters,color:ringColour,weight:meters===100?1.8:1.4,opacity:.65,fillColor:ringColour,fillOpacity:meters===100?.055:.025,interactive:false}).addTo(positionGroup);
+   // A small label lies on the northern edge of each geodesic distance ring.
+   const labelPoint=[anchor[0]+meters/6371000*180/Math.PI,anchor[1]];
+   if(map.getZoom()>=15)leaflet.marker(labelPoint,{pane:'scLocation',interactive:false,keyboard:false,icon:leaflet.divIcon({className:'sc-distance-label',html:meters+' m',iconSize:[44,18],iconAnchor:[22,9]})}).addTo(positionGroup);
+  }
+  leaflet.marker(anchor,{pane:'scLocation',interactive:false,keyboard:false,icon:leaflet.divIcon({className:'sc-location-icon '+(hasGPS?'sc-location-gps':'sc-location-centre'),html:'<span class="sc-crosshair"><i></i></span>',iconSize:[36,36],iconAnchor:[18,18]})}).addTo(positionGroup);
+  if(radius!==100&&radius!==250)leaflet.circle([c.lat,c.lng],{pane:'scDistanceRings',radius,color:'#ac895d',weight:1,dashArray:'5 8',opacity:.28,fill:false,interactive:false}).addTo(positionGroup);
+  note.textContent=(hasGPS?(map.getBounds().contains(anchor)?'GPS location':'GPS off screen'):'Map centre · tap GPS')+' · '+dist(radius)+' search · '+data.length+' shown'+(data.some(v=>v.unverified)?' · dashed pins: age unknown':'');
   mapMsg.hidden=data.length>0;
   if(!data.length)mapMsg.textContent=busy?'Loading scooters…':demo?'Move to the city centre to see demo scooters':valid.length?'No matching scooters in this area. Drag the map or increase radius.':city==='hamburg'?'No verified Hamburg feeds yet.':'No fresh scooter data. Try refresh.';
   renderFilters();
