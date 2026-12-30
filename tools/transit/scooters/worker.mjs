@@ -6,6 +6,8 @@ const DOTT='https://gbfs.api.ridedott.com/public/v2';
 const NRW='https://www.mobilitaetsdaten.nrw/api/systemadapter-gbfs-provider/feed/v3.0';
 const TOKEN='https://www.mobilitaetsdaten.nrw/keycloak/realms/mobidrom/protocol/openid-connect/token';
 const NRW_FEEDS={voi:NRW+'/voi-nrw/source-voi-koeln',bolt:NRW+'/bolt-koeln-bonn/source-bolt-koeln-bonn'};
+const FALLBACK_AGE=120000;
+const BERLIN_BOX={minLat:52.33,maxLat:52.69,minLon:13.08,maxLon:13.78};
 const timestamp=v=>typeof v==='number'?(v<1e12?v*1000:v):typeof v==='string'?Date.parse(v):NaN;
 const finite=v=>typeof v==='number'&&Number.isFinite(v);
 const flag=v=>v===false||v===0;
@@ -39,6 +41,25 @@ async function requestJson(url,init={}){
  const response=await fetch(url,{...init,signal:AbortSignal.timeout(13000),headers:{accept:'application/json',...(init.headers||{})}});
  if(!response.ok)throw Error('HTTP '+response.status);
  return response.json();
+}
+// Test-only, manually requested public Transitous alternate. Its response does not
+// expose the original update timestamp: never classify it as live or infer prices.
+export function normalizeTransitous(payload,now=Date.now()){
+ if(!Array.isArray(payload?.vehicles))throw Error('Missing rental vehicles');
+ const box=BERLIN_BOX,seen=new Set(),vehicles=[];
+ for(const v of payload.vehicles){
+  if(v.providerId!=='de-DottBerlin'||v.formFactor!=='SCOOTER_STANDING'||v.propulsionType!=='ELECTRIC'||v.isReserved!==false||v.isDisabled!==false||!finite(v.lat)||!finite(v.lon)||v.lat<box.minLat||v.lat>box.maxLat||v.lon<box.minLon||v.lon>box.maxLon||!v.id||seen.has(String(v.id)))continue;
+  seen.add(String(v.id));vehicles.push({id:String(v.id),provider:'dott',kind:'scooter',lat:v.lat,lon:v.lon,sourceUpdated:null,retrievedAt:now,unverified:true,battery:null,range:null,tariff:null,rentalAndroid:safeHttps(v.rentalUriAndroid),rentalWeb:safeHttps(v.rentalUriWeb)});
+ }
+ return {provider:'dott',state:'unverified',updated:null,retrievedAt:now,source:'Transitous',vehicles};
+}
+async function alternateBerlin(request,ctx){
+ const key=new Request(new URL('/__manual-fallback/v1/berlin/dott',request.url));
+ try{const hit=await caches.default.match(key);if(hit){const r=await hit.json();if(Date.now()-r.retrievedAt<=FALLBACK_AGE)return r;}}catch{}
+ const u=new URL('https://api.transitous.org/api/v1/rentals');
+ u.search=new URLSearchParams({min:'52.33,13.08',max:'52.69,13.78',providers:'de-DottBerlin',withVehicles:'true',withStations:'false',withZones:'false'});
+ const r=normalizeTransitous(await requestJson(u,{headers:{'User-Agent':'Organon-Scooters-Test/1.1 (+https://github.com/cinaedvsstudios/Organon)'}}));
+ ctx.waitUntil(caches.default.put(key,json(r,200,{'cache-control':'public, max-age=120'})).catch(()=>{}));return r;
 }
 async function fetchFeed(base,provider,headers={},version=provider==='dott'?2:3){
  const files=version===2?['free_bike_status','vehicle_types','system_pricing_plans']:['vehicle_status','vehicle_types','system_pricing_plans'];
@@ -109,8 +130,14 @@ async function cityData(request,env,ctx,city){
   jobs.push(cachedProvider(request,ctx,provider,city,provider==='bolt'?300:provider==='dott'?240:60,sources));
  }
  const results=await Promise.all(jobs);
+ // Only explicit user refresh can query the alternate; normal automatic refreshes
+ // never call Transitous. Verified primary/last-good data always takes precedence.
+ if(city==='berlin'&&new URL(request.url).searchParams.get('alternate')==='1'){
+  const i=results.findIndex(r=>r.provider==='dott');
+  if(i>=0&&results[i].state!=='live')try{const r=await alternateBerlin(request,ctx);if(r.vehicles.length)results[i]={...r,attempts:results[i].attempts};}catch(e){results[i].attempts=[...(results[i].attempts||[]),{source:'Transitous',state:'error',message:String(e.message||'Unavailable').slice(0,100)}];}
+ }
  const providers=results.map(({vehicles,...meta})=>({...meta,count:vehicles.length}));
- return {city,providers,vehicles:results.flatMap(r=>r.state==='live'?r.vehicles.map(v=>({...v,source:r.source,cached:!!r.cached})):[]),fetchedAt:Date.now()};
+ return {city,providers,vehicles:results.flatMap(r=>['live','unverified'].includes(r.state)?r.vehicles.map(v=>({...v,source:r.source,cached:!!r.cached})):[]),fetchedAt:Date.now()};
 }
 const allowedOrigins=new Set(['https://cinaedvsstudios.github.io','https://organon-transit.cinaedvsstudios.workers.dev']);
 function cors(request){const origin=request.headers.get('origin');return origin&&allowedOrigins.has(origin)?{'access-control-allow-origin':origin,'vary':'Origin'}:{};}

@@ -26,3 +26,8 @@ calls=[];failover=await firstFreshSource('dott',[candidate('official',{...live,v
 assert.equal((await firstFreshSource('dott',[candidate('stale',{...live,updated:now-86400000})],()=>now)).state,'stale');
 assert.equal((await firstFreshSource('dott',[],()=>now)).state,'pending');
 console.log('PASS: ordered provider fallback, fresh empty data, stale rejection, unconfigured provider status.');
+const {normalizeTransitous}=await import('./worker.mjs');
+const sample={id:'a',providerId:'de-DottBerlin',lat:52.52,lon:13.405,formFactor:'SCOOTER_STANDING',propulsionType:'ELECTRIC',isReserved:false,isDisabled:false};
+const alt=normalizeTransitous({vehicles:[sample,{...sample,id:'b',isReserved:true},{...sample,id:'c',formFactor:'BICYCLE'},{...sample,id:'d',lat:50.9},{...sample,id:'e',providerId:'other'},sample]},now);
+assert.equal(alt.state,'unverified');assert.equal(alt.vehicles.length,1);assert.equal(alt.vehicles[0].sourceUpdated,null);assert.equal(alt.vehicles[0].retrievedAt,now);assert.equal(alt.vehicles[0].tariff,null);assert.equal(alt.vehicles[0].unverified,true);
+console.log('PASS: manual Transitous fallback excludes other cities, providers, bicycles, reservations and duplicates; timestamps and prices remain unverified.');
